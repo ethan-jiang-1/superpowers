@@ -141,6 +141,106 @@
 
 ---
 
+## 数据流：一条消息从宿主到 Skill 激活
+
+下图展示「用户发一条消息 → skill 被加载并执行」的路径，各平台不同：
+
+```mermaid
+flowchart TD
+  UserMessage[用户发送消息]
+
+  subgraph cursor_flow [Cursor]
+    CursorHook["SessionStart hook\n(hooks-cursor.json → session-start)"]
+    CursorCtx["additional_context\n注入 using-superpowers 全文"]
+    CursorSkill["插件声明的 skills/ 目录\n按 description 匹配加载"]
+  end
+
+  subgraph claude_flow [Claude_Code]
+    ClaudeHook["SessionStart hook\n(hooks.json → run-hook.cmd / session-start)"]
+    ClaudeCtx["hookSpecificOutput.additionalContext\n注入 using-superpowers 全文"]
+    ClaudeSkill["插件携带的 skills/ 目录\n按 description 匹配加载"]
+  end
+
+  subgraph codex_flow [Codex]
+    CodexSym["~/.agents/skills/superpowers/ → skills/ symlink"]
+    CodexScan["启动时扫描 SKILL.md frontmatter"]
+    CodexMatch["按 description 匹配，按需激活"]
+  end
+
+  subgraph opencode_flow [OpenCode]
+    OCTransform["system.transform hook\n注入 bootstrap 上下文"]
+    OCConfig["config hook\n注册 skills 目录"]
+    OCSkill["按 description 匹配加载"]
+  end
+
+  subgraph gemini_flow [Gemini_CLI]
+    GeminiMD["GEMINI.md @ 引用\nusing-superpowers + gemini-tools 静态装配"]
+    GeminiSkill["按 activate_skill 工具激活"]
+  end
+
+  UserMessage --> cursor_flow
+  UserMessage --> claude_flow
+  UserMessage --> codex_flow
+  UserMessage --> opencode_flow
+  UserMessage --> gemini_flow
+
+  CursorHook --> CursorCtx --> CursorSkill
+  ClaudeHook --> ClaudeCtx --> ClaudeSkill
+  CodexSym --> CodexScan --> CodexMatch
+  OCTransform --> OCSkill
+  OCConfig --> OCSkill
+  GeminiMD --> GeminiSkill
+```
+
+**关键差异**：Cursor 和 Claude Code 在**会话开始时**主动把 `using-superpowers` 内容推进上下文，agent 每次都「被提醒」先查 skill。Codex 和 Gemini 依赖**发现机制**，agent 在任务匹配时才加载 skill，没有强制推入的 bootstrap 上下文。
+
+---
+
+## 安装后验证与排查
+
+### 验证 Skills 在生效
+
+对所有平台，最简单的验证：开一个新会话，说：
+
+> "Tell me about your superpowers"
+
+Agent 应该能列出可用的 skill 并描述它们的用途。如果 agent 回答「我不知道 superpowers 是什么」，skills 没有被正确加载。
+
+### 排查清单（按平台）
+
+**Cursor / Claude Code**
+
+1. 插件是否安装：在 Cursor 侧边栏或 Claude Code 的 `/plugins list` 查看 `superpowers` 是否出现
+2. 是否在新会话里（plugins 只在新会话注入上下文，旧会话不会重新注入）
+3. Hook 脚本是否可执行：`ls -la hooks/session-start`，确认有执行权限
+4. 手动跑 hook 看输出：`bash hooks/session-start`，确认输出是合法 JSON（不是报错）
+
+**Codex**
+
+```bash
+# 检查 symlink 是否存在且指向正确位置
+ls -la ~/.agents/skills/superpowers
+
+# 验证 skill 文件可读
+head -5 ~/.agents/skills/superpowers/brainstorming/SKILL.md
+```
+
+如果 symlink 不存在，重跑 [.codex/INSTALL.md](../../.codex/INSTALL.md) 的安装步骤。
+
+如果 symlink 存在但 agent 不触发 skills，检查 `SKILL.md` frontmatter 格式是否合法（name 只能用字母数字连字符，description 不能超 1024 字符）。
+
+**OpenCode**
+
+```bash
+# 检查 opencode.json 里的 plugin 声明
+cat ~/.config/opencode/opencode.json | grep plugin
+
+# 重启后看启动日志是否有安装信息
+opencode --verbose 2>&1 | grep superpowers
+```
+
+---
+
 ## 相关阅读
 
 - [初级](../beginner/README.md) · [中级](../intermediate/README.md) · [高级](../advanced/README.md)  

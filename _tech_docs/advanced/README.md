@@ -1,36 +1,338 @@
 # 高级：改造、扩展与治理
 
-**听众**：维护组织内 agent 规范、CI/插件分发，或想向上游贡献者。  
-**目标**：能扩展 skill、并行子 agent、理解平台注入与演进设计。
+**听众**：需要把 Superpowers 融入组织流程的工程师或工程效能团队；想上游贡献的开发者。  
+**目标**：能写自定义 skill、使用并行子 agent 模式、在组织内统一治理配置、理解如何 fork 或内网化。
 
-**各宿主如何挂入（hooks、symlink、OpenCode transform 等）**：[integration/README.md](../integration/README.md)。
+**各宿主的挂入机制（hooks、symlink、OpenCode transform 等）**：[integration/README.md](../integration/README.md)。
 
 ---
 
-## 章节目录
+## 一、写一个 Skill：从零到可用
 
-1. **自定义与覆盖（How-to + Explanation）**  
-   - 撰写规范：[skills/writing-skills/SKILL.md](../../skills/writing-skills/SKILL.md)。  
-   - 个人 / 项目 skill 目录模式见 [docs/README.codex.md](../../docs/README.codex.md)、[docs/README.opencode.md](../../docs/README.opencode.md) 等（**Personal Skills** / **Project Skills**）。  
-   - 与 Superpowers 的优先级：始终以 [skills/using-superpowers/SKILL.md](../../skills/using-superpowers/SKILL.md) 的用户优先级为准。
+### 什么时候该写新 skill？
 
-2. **并行与子 agent（Explanation + 治理 How-to）**  
-   - **dispatching-parallel-agents**、**subagent-driven-development** 及相关 prompt 资源见 [skills/subagent-driven-development/](../../skills/subagent-driven-development/)。  
-   - 治理关注点：成本、上下文隔离、审查标准统一、与团队安全/合规策略一致。
+Skill 是「可复用的流程或技术的参考文档」。写新 skill 的判断依据：
 
-3. **平台注入与钩子（How-to + Reference）**  
-   - 各宿主差异总览：[integration/README.md](../integration/README.md)。  
-   - OpenCode：`experimental.chat.system.transform`、`config` 等，见 [docs/README.opencode.md](../../docs/README.opencode.md) **How It Works**。  
-   - Windows 多环境钩子：[docs/windows/polyglot-hooks.md](../../docs/windows/polyglot-hooks.md)。  
-   - 面向 fork、内网镜像、统一 bootstrap 的场景。
+- 这个技巧对你来说**不是显而易见**的，你花时间才搞清楚
+- 你**会在多个项目里重复用到**它
+- 它**可以泛化**，不是某个项目的特定约定（特定约定放 `CLAUDE.md`）
 
-4. **演进中的设计（Explanation，可选深读）**  
-   - 例如 spec / plan **文档审查环**：[docs/superpowers/specs/2026-01-22-document-review-system-design.md](../../docs/superpowers/specs/2026-01-22-document-review-system-design.md)。  
-   - 适合说明「上游工作流会持续迭代」，非初级必读。
+**不该写 skill 的情况**：
+- 一次性解决方案
+- 标准做法，文档很多
+- 可以用代码自动化的约束（比如 lint 规则）
+- 项目级的特定约定（放 `AGENTS.md` / `CLAUDE.md` 即可）
+
+### Skill 文件结构
+
+```
+skills/
+  your-skill-name/
+    SKILL.md              ← 主文件（必须）
+    supporting-file.md    ← 可选，重量级参考资料或可复用模板
+```
+
+所有 skill 平铺在一个命名空间下，不要嵌套子目录。
+
+### SKILL.md 格式
+
+一个最小可用的 skill 长这样：
+
+```markdown
+---
+name: always-validate-input-first
+description: Use when implementing any function or method that accepts user input or external data, before writing the function body
+---
+
+# 输入前置校验
+
+## 概述
+
+函数收到不可信输入时，在做任何业务逻辑之前先做校验。未校验的输入是最常见的 bug 来源之一。
+
+## 核心规则
+
+在函数开头校验所有参数：
+- 类型是否符合预期
+- 必填字段是否存在
+- 值是否在合法范围内
+
+校验失败立即返回明确的错误，不进入后续逻辑。
+
+## 示例
+
+**❌ 不好：假设输入合法**
+```typescript
+function calculateDiscount(price: number, rate: number) {
+  return price * rate;  // 如果 rate 是 NaN 或负数，结果无意义
+}
+```
+
+**✅ 好：先校验**
+```typescript
+function calculateDiscount(price: number, rate: number) {
+  if (typeof price !== 'number' || price < 0) {
+    throw new Error('price must be a non-negative number');
+  }
+  if (typeof rate !== 'number' || rate < 0 || rate > 1) {
+    throw new Error('rate must be a number between 0 and 1');
+  }
+  return price * rate;
+}
+```
+
+## 常见疏忽
+
+- 信任「应该是数字」的参数而不检查类型
+- 不检查可选参数是否存在就直接用
+- 校验了类型但没检查边界值（负数、空字符串、零值）
+```
+
+### Frontmatter 的关键规则
+
+`description` 字段是**触发条件**，不是功能描述：
+
+```yaml
+# ❌ 错误：描述了 skill 的流程
+description: Validates input by checking type, range, and required fields before processing
+
+# ✅ 正确：描述触发条件（什么情况下该用这个 skill）
+description: Use when implementing any function that accepts user input or external data, before writing the function body
+```
+
+**为什么这很重要**：Agent 读 `description` 来判断「我现在该调用这个 skill 吗」。如果 description 总结了 skill 的流程，agent 可能直接按 description 行事而不去读完整的 skill 文件，导致它只遵循了你写下的摘要，而不是完整的规则。触发条件描述（Use when...）才能让 agent 在正确时机加载完整 skill。
+
+其他约束：
+- `name` 只能用字母、数字和连字符，不能有括号或特殊字符
+- frontmatter 总长度不超过 1024 字符
+- `description` 第三人称（它会被注入系统提示词）
+
+### 用 TDD 验证你的 Skill
+
+写完 skill 不等于 skill 有效。验证方式（来自 `writing-skills` skill 的核心原则）：
+
+**RED**：先让一个子 agent **在没有你的新 skill** 的情况下处理一个应该触发该 skill 的场景，观察它是否违反了你要解决的问题。把它具体的违规表现记录下来。
+
+**GREEN**：让子 agent 在**有你的新 skill** 的情况下处理同一个场景，观察它是否遵循了 skill 的要求。
+
+**REFACTOR**：如果子 agent 找到了「绕过」你规则的合理化方式（它仍然违规，但理由听起来合理），你就发现了 skill 里的漏洞，把漏洞补上，再验证一遍。
+
+关键原则：**如果你没有看到 agent 在没有 skill 的情况下违规，你不知道这个 skill 是否在解决真实的问题。**
+
+### 个人 Skill 存放位置
+
+- **Claude Code**：`~/.claude/skills/your-skill-name/SKILL.md`
+- **Codex**：`~/.agents/skills/your-skill-name/SKILL.md`
+- **OpenCode**：`~/.config/opencode/skills/your-skill-name/SKILL.md`
+
+项目级 skill（只在这个仓库里使用）：
+- **Claude Code / Cursor**：`.claude/skills/your-skill-name/SKILL.md`（项目根目录下）
+- **OpenCode**：`.opencode/skills/your-skill-name/SKILL.md`
+
+优先级：**项目 skill > 个人 skill > Superpowers 核心 skill**。
+
+---
+
+## 二、并行子 Agent：适用模式与边界
+
+### 什么时候并行是对的
+
+**核心判断**：两个任务之间是否有**状态依赖**？
+
+- Task A 完成之后，Task B 的做法会改变吗？→ **不能并行**（有依赖）
+- Task A 和 Task B 各自改不同的文件，互不影响？→ **可以并行**
+
+实际场景中，适合并行的典型情况：
+- 3 个不同测试文件各自失败，根因不同 → 每个派一个调试 agent
+- 给 4 个独立的 service 各写文档 → 并行处理
+- 同时修复两个不相关模块的 lint 报错 → 并行
+- 做研究：同时调查两个不同的技术选型 → 并行
+
+**不能并行的情况**：
+- Task B 需要 Task A 的输出作为输入
+- 两个任务会写同一个文件
+- 任务之间有共享状态（比如同一个数据库 migration 文件）
+- 一个任务可能揭示另一个任务的前提假设是错的
+
+### 上下文隔离：子 agent 只知道你告诉它的
+
+每个子 agent 是全新启动的，**它不知道你们对话里发生了什么**。这是设计，不是缺陷。
+
+好处：子 agent 不受之前会话里错误决定的影响，注意力高度集中在被分配的任务上。
+
+代价：你需要**精确构建它的指令**。一个写得好的子 agent 指令包含：
+- **具体目标**：做什么、不做什么（范围边界）
+- **必要上下文**：相关文件路径、相关接口定义、约束条件
+- **预期输出**：完成后返回什么格式的汇报
+
+一个写得差的子 agent 指令（缺少上下文）会导致子 agent 在边界模糊的地方做出错误的假设，而它不会告诉你它的假设是什么——它只会给你一个结果。
+
+### 汇总子 agent 结果时要检查什么
+
+并行子 agent 返回结果后，主 agent（或你）需要：
+
+1. **确认没有冲突**：两个子 agent 是否都修改了某个共享文件？
+2. **验证各自的输出**：运行测试，确认各自的修改是正确的
+3. **整合**：如果子 agent 的修改需要一起工作，确认集成后仍然有效
+
+---
+
+## 三、团队治理：统一组织内的 Superpowers 用法
+
+### 最小治理配置
+
+一个使用 Superpowers 的团队，最少需要明确三件事：
+
+**1. 哪些 Superpowers 默认行为需要覆盖**
+
+在项目根目录的 `AGENTS.md`（Codex）或 `CLAUDE.md`（Cursor / Claude Code）里写明：
+
+```markdown
+## Superpowers 配置
+
+### 测试框架
+我们使用 Jest + React Testing Library。TDD 规则全部适用。
+
+### Spec 文档位置
+设计文档存到 `internal/specs/` 而不是 `docs/superpowers/specs/`。
+
+### 计划文档位置
+实现计划存到 `internal/plans/` 而不是 `docs/superpowers/plans/`。
+
+### Commit 格式
+所有 commit 必须以 Jira ticket ID 开头：`PROJ-123: feat: add ...`
+
+### 禁用的流程
+我们不使用 git worktrees（CI 环境限制）。跳过 using-git-worktrees 步骤，直接在当前分支工作。
+```
+
+**2. 哪些额外约定需要 agent 知道**
+
+代码审查标准、命名规范、特定 API 的使用限制等，也可以写进 `AGENTS.md`：
+
+```markdown
+## 代码规范
+
+- 所有公共函数必须有 JSDoc 注释
+- 禁止直接调用 `process.env`，只能通过 `src/config.ts` 访问环境变量
+- 数据库查询只能在 `src/repositories/` 目录下写
+```
+
+**3. 是否需要团队级自定义 skill**
+
+如果你们团队有特定的技术栈或流程（比如专用的部署脚本、特定的错误处理模式），可以写成团队 skill，放在一个内部 git 仓库里，通过 symlink 或 git submodule 分发给所有人。
+
+### 分发团队级 Skill
+
+**方案 A：Git Submodule（推荐用于需要版本控制的场景）**
+
+```bash
+# 在每个项目里
+git submodule add https://your-internal-git/team-skills .team-skills
+```
+
+然后在 `CLAUDE.md` 里告诉 agent：
+```markdown
+## 额外技能
+项目内的 `.team-skills/` 目录包含团队级技能，在相关场景下请加载使用。
+```
+
+**方案 B：Symlink 到共享目录（推荐用于单台机器或同一环境）**
+
+```bash
+# 把团队 skill 克隆到统一位置
+git clone https://your-internal-git/team-skills ~/.team-skills
+
+# 链接到 agent 的 skill 发现路径
+ln -s ~/.team-skills/skills ~/.agents/skills/team-skills  # Codex
+ln -s ~/.team-skills/skills ~/.claude/skills/team-skills  # Claude Code
+```
+
+更新时：
+```bash
+cd ~/.team-skills && git pull
+```
+
+### 在 Code Review 流程里要求「对照 plan」
+
+Superpowers 的评审 agent 会对照 spec 审查代码。如果你的团队 PR 评审也想要求「功能是否符合已批准的设计文档」，可以在 `AGENTS.md` 里加：
+
+```markdown
+## Code Review 要求
+在提交 PR 之前，必须确认：
+1. `internal/specs/` 里有对应的设计文档
+2. 实现与设计文档一致
+3. 设计文档里有的成功标准都已验证
+
+PR 描述里必须包含指向设计文档的链接。
+```
+
+---
+
+## 四、Fork 与内网化
+
+这一节面向：需要把 Superpowers 托管在内部基础设施上的组织（例如不能访问 github.com 的环境）。
+
+### 需要修改哪些文件
+
+从 github.com/obra/superpowers fork 之后，以下文件可能需要调整：
+
+| 文件 | 需要改什么 |
+|------|-----------|
+| `.claude-plugin/plugin.json` | `homepage`、`repository` 字段改成内部 URL |
+| `.cursor-plugin/plugin.json` | 同上 |
+| `.codex/INSTALL.md` | clone 命令改为内部 git 仓库 URL |
+| `.opencode/INSTALL.md` | plugin 声明里的 git URL 改为内部 URL |
+| `gemini-extension.json` | `name` 字段可保留或改成内部名字 |
+
+技能内容（`skills/` 目录）本身不依赖任何外部服务，无需修改。
+
+### 验证 fork 后 skills 仍然能被发现
+
+每个平台的验证方式不同：
+
+**Claude Code / Cursor**：安装 fork 后的插件，开一个新会话，说「Tell me about your superpowers」。如果 agent 能描述 skills 列表，说明 `using-superpowers` skill 被正确注入了。
+
+**Codex**：
+
+```bash
+ls -la ~/.agents/skills/superpowers/
+```
+
+应该看到 symlink 指向你内部克隆的 `skills/` 目录。然后：
+
+```bash
+# 让 Codex 列出 skills
+codex "list your available superpowers skills"
+```
+
+**OpenCode**：重启 OpenCode，在 `opencode.json` 里的 plugin URL 改成内部地址，观察启动时是否有「installing plugin」日志。
+
+### 内部版本更新策略
+
+上游会持续更新。维护内部 fork 时，推荐做法：
+
+1. **定期从上游 rebase** 或 cherry-pick 你关心的更新（而不是完整 merge，因为你可能有自己的修改）
+2. **打 tag 发布内部版本**（`v5.0.5-internal`），让各项目 pin 到稳定版本
+3. **用 CI 验证**：每次更新后跑一次集成测试（让 agent 执行一个小任务），确认 skills 正常工作
+
+---
+
+## 五、演进中的设计（扩展阅读）
+
+Superpowers 的工作流本身也在迭代。理解演进方向有助于你做出与上游兼容的扩展决策。
+
+**当前的 spec/plan 文档审查环**（来自 [docs/superpowers/specs/2026-01-22-document-review-system-design.md](../../docs/superpowers/specs/2026-01-22-document-review-system-design.md)）：
+
+在 brainstorming 完成设计文档之后，Superpowers 引入了一个子 agent 评审循环——用一个独立的评审者 agent 检查 spec 是否完整（有无 TODO、是否覆盖了错误处理、需求是否自洽）。这个模式也在 `writing-plans` 阶段有对应版本（计划评审 agent）。
+
+这意味着：如果你在写自定义 skill 时想要类似的「子 agent 评审」模式，可以参考 `skills/brainstorming/spec-document-reviewer-prompt.md` 和 `skills/writing-plans/plan-document-reviewer-prompt.md` 的结构。
+
+---
 
 ## 下一步
 
-- [初级](../beginner/README.md) · [中级](../intermediate/README.md)  
+- [初级](../beginner/README.md) · [中级](../intermediate/README.md)
 - 挂接原理：[integration](../integration/README.md)
 
 返回 [_tech_docs 总索引](../README.md)。

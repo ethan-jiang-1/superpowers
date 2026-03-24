@@ -1,91 +1,334 @@
-# 中级：如何日常用来交付
+# 中级：如何日常用 Superpowers 稳定交付
 
-阅读前请先完成安装与验证，见 [README.md](../../README.md) 的 **Installation** 与 **Verify Installation**。  
-**平台差异**（例如 Codex 没有 Cursor 的 session 注入）：[integration/README.md](../integration/README.md)。
+阅读前请先了解基本概念，见 [初级](../beginner/README.md)。  
+**各平台能力差异**（例如 Codex 没有 session 注入）见 [integration/README.md](../integration/README.md)。
 
 ---
 
 **听众**：愿意把 Superpowers 当作默认协作方式的开发者或小团队。  
-**目标**：能重复跑通「从想法到可合并分支」，并处理 debug / review 分支。  
-**必读参考**：[README.md](../../README.md) **The Basic Workflow**、**Philosophy**。
+**目标**：能重复跑通「从想法到可合并分支」的完整流程，并处理 debug / review 分支场景。
 
-## 章节目录
+---
 
-1. **端到端地图：七步（How-to + Explanation）**  
-   - 顺序与含义与 README 一致：  
-     brainstorming → using-git-worktrees → writing-plans →（subagent-driven-development **或** executing-plans）→ test-driven-development → requesting-code-review → finishing-a-development-branch。  
-   - **Mandatory workflows**：agent 在任务前应检查相关 skill；是流程纪律而非「建议」。见 README **The Basic Workflow** 段末。
+## 一、七步工作流：每一步在做什么
 
-2. **两种执行风格（How-to）**  
-   - **executing-plans**：批量执行 + **人类检查点**，适合你想控节奏、批阅后再继续。  
-   - **subagent-driven-development**：每任务新子 agent + **两阶段审查**（对齐 spec → 代码质量），适合平台支持多 agent、希望高并行与隔离上下文。  
-   - **选型提示**：平台能力（如 Codex 的 multi_agent，见 [docs/README.codex.md](../../docs/README.codex.md)）、信任度、成本与延迟。
+Superpowers 的核心工作流有七步，这七步是**强制流程**（mandatory workflows），而不是建议。Agent 在每个步骤之前会检查对应的 skill，按 skill 定义的规则行事。
 
-3. **修 bug 路径（How-to）**  
-   - **systematic-debugging**：分阶段根因分析，避免猜改。  
-   - **verification-before-completion**：修复需可验证，再结束。  
-   - 与 [README.md](../../README.md) **Philosophy**（Evidence over claims 等）一致。
+### 步骤 1：brainstorming（澄清设计）
 
-4. **平台现实（Reference）**  
-   - **Codex**：部分 skills 依赖 multi_agent；**无** Cursor/Claude 同款 `session-start` 注入，见 [integration/README.md](../integration/README.md)。配置见 [docs/README.codex.md](../../docs/README.codex.md)。  
-   - **OpenCode**：见 [docs/README.opencode.md](../../docs/README.opencode.md)。  
-   - 其他平台以根 README 安装节与各 `INSTALL` 为准。
+**发生了什么**：Agent 收到你的想法后，不直接写代码。它先读你的项目上下文（文件、文档、最近 commit），然后**一次问一个问题**，逐步理解目的、约束和成功标准。
 
-5. **团队协作最小集（How-to）**  
-   - 仓库内约定：如 `AGENTS.md` / `CLAUDE.md` 写明测试框架、分支策略、是否与 TDD 强制对齐。  
-   - Code review：可要求「变更对照已批准的 plan / design 文档」。
+这里有一条强规则（HARD-GATE）：在你确认设计之前，agent **不能**写任何代码，不能做任何实施动作，哪怕任务看起来再简单。原因是：「看起来简单的项目，是没审视的假设造成最多浪费工作的地方。」
 
-## 端到端示例（话术与预期行为）
+问完问题后，agent 提出 2-3 个方案（带权衡和推荐），然后把设计分段展示给你确认，最后把确认过的设计写成 spec 文档存到 `docs/superpowers/specs/`，并让一个子 agent 做 spec 评审，确保完整性和一致性。
 
-以下示例用于培训或自我检查：**你不需点名 skill**；预期是 agent 按流程激活对应能力（具体以当前 skills 描述为准）。
+**验收：你怎么知道这步做对了？**  
+你看到了一份写好的 spec 文件，你读过它，认可了它的内容，agent 问过你「这份 spec 没问题，开始写实现计划了吗？」。
 
-### 示例 A：小功能交付（从想法到可合并分支）
+---
 
-**场景**：在现有 Web 应用里给表单增加前端校验（必填 + 邮箱格式）。
+### 步骤 2：using-git-worktrees（创建隔离工作区）
 
-**建议话术（可分段在同一会话或多会话完成）**
+**发生了什么**：Agent 在你的仓库里创建一个 **git worktree**——一个指向新分支的独立目录。所有实施工作在这个隔离目录里进行，不影响你的主工作目录。
+
+Agent 在新 worktree 里跑你项目的测试套件，确认基线通过（**clean test baseline**）。如果基线本来就有失败，先记录下来，避免后续误判。
+
+**为什么要这样**：在同一套文件上同时做设计讨论和实施，很容易混乱。Worktree 让你可以在 `main` 上继续其他工作，同时一个新功能在独立分支上推进。
+
+**验收**：你有一个新分支，新目录，测试基线已确认。
+
+---
+
+### 步骤 3：writing-plans（写实现计划）
+
+**发生了什么**：Agent 根据已确认的 spec，写出一份任务级别的实现计划。
+
+计划的粒度是这样定义的：**每个任务 2-5 分钟**。
+
+具体说，一个「写测试」是一个任务，一个「运行测试验证它失败」是一个任务，一个「写最小代码让测试通过」是另一个任务。这不是过度拆解——这是因为 agent 在执行时是严格逐步追踪的，颗粒度越细，偏差就越早被发现。
+
+计划文件存到 `docs/superpowers/plans/`，格式固定：每个任务用 `- [ ]` checkbox，每步带文件路径、完整代码（不是伪代码）、验证方式。
+
+一个计划任务是这样的：
+
+```markdown
+## Task 3: 添加邮件格式校验
+
+- [ ] 在 `src/validators/email.test.ts` 写测试：`validateEmail('not-an-email')` 应返回 false
+- [ ] 运行 `npm test email` 确认测试失败（RED）
+- [ ] 在 `src/validators/email.ts` 实现 `validateEmail`，用正则 `/^[^@]+@[^@]+\.[^@]+$/`
+- [ ] 运行 `npm test email` 确认测试通过（GREEN）
+- [ ] Commit: `feat: add email format validator`
+```
+
+**验收**：你有一份可读的计划文件，不需要问 agent 「这步是什么意思」就能看懂。
+
+---
+
+### 步骤 4：executing-plans 或 subagent-driven-development（执行计划）
+
+这是执行的核心，有两种模式，**选哪个取决于你的需求**（见下一节详细说明）。
+
+共同点：agent 按计划的 checkbox 逐步推进，每步完成后标记，发现任何阻塞就停下来问你。
+
+**验收**：所有任务的 checkbox 都打完，测试通过。
+
+---
+
+### 步骤 5：test-driven-development（TDD 贯穿执行全程）
+
+TDD 不是第五步，而是第四步执行过程中的**内置纪律**（单独列出是因为它有自己的 skill）。
+
+执行期间，agent 遵循红-绿-重构循环：先写测试、看它失败、再写最小代码让它通过、最后整理代码。
+
+**如果 agent 发现先写了实现代码再写测试**，它会**删掉实现代码**，从测试重新开始。这不是惩罚，是保证：你不知道一个从未失败过的测试是否真的测了正确的东西。
+
+（详见下方「TDD 在 Superpowers 里的含义」章节）
+
+---
+
+### 步骤 6：requesting-code-review（任务间代码评审）
+
+**发生了什么**：每完成一批任务（或每个任务，取决于执行模式），agent 派出一个独立的代码评审子 agent，专门对照 spec 和代码质量来审查刚完成的工作。
+
+这个评审 agent **不继承你们对话的历史**，它只看：「刚提交的代码是什么，spec 要求的是什么，代码质量如何。」这样保证评审视角是新鲜的，而不是被之前的决策所影响。
+
+评审结果按三级分类：
+- **Critical**（阻塞）：必须修复，否则不能推进
+- **Important**（重要）：在进行下一批任务前修复
+- **Minor**（轻微）：记录下来，可以稍后处理
+
+**验收**：评审结果里没有 Critical，Important 都处理了。
+
+---
+
+### 步骤 7：finishing-a-development-branch（收尾分支）
+
+**发生了什么**：所有任务完成后，agent 汇总测试状态，问你选择：
+- Merge 到主分支
+- 开 Pull Request
+- 保留分支不合并（稍后决定）
+- 丢弃这次变更
+
+然后按你的选择执行，并清理 worktree。
+
+**验收**：你知道这次工作的结果去了哪里，worktree 已清理。
+
+---
+
+## 二、两种执行模式：如何选择
+
+七步里的第四步有两种模式，选哪个有明确的判断依据。
+
+### executing-plans（批量执行 + 人类检查点）
+
+**适合什么情况**：
+- 你想在每批任务完成后亲自检查，再决定是否继续
+- 你在 **Codex** 等没有多 agent 支持的平台上（需要 `multi_agent = true` 才能用子 agent）
+- 任务之间耦合较紧，前一步的结果会影响后一步的做法
+
+**工作方式**：Agent 在同一个会话里，按计划逐步执行，每隔几个任务（默认一批）停下来，汇报进度，等你确认后继续。你保持对节奏的完全控制。
+
+**适合心理状态**：「我想看着 agent 做，随时可以打断和调整。」
+
+---
+
+### subagent-driven-development（每任务子 agent + 两阶段审查）
+
+**适合什么情况**：
+- 你在 **Claude Code、OpenCode** 等支持多 agent 的平台上
+- 计划里的任务大部分相互独立（完成任务 A 不依赖任务 B 的实现细节）
+- 你希望 agent 自主推进，只在有问题时才打断你
+
+**工作方式**：对计划里的每个任务，主 agent 派出一个全新的子 agent 来实施。子 agent 只收到「这个任务需要做什么」的精确指令，没有历史对话包袱，上下文干净。
+
+任务完成后，**两个**审查子 agent 依次工作：
+1. **Spec compliance reviewer**：「这段代码是否符合 spec 的要求？」
+2. **Code quality reviewer**：「代码质量、测试覆盖、边界处理是否达标？」
+
+两个都通过，才标记任务完成，推进下一个。
+
+**适合心理状态**：「我给你一份计划，你按流程做，做完告诉我结果。我去处理别的事。」
+
+---
+
+### 选择决策
+
+| 场景 | 推荐 |
+|------|------|
+| 平台没有多 agent 支持（Codex 未开 multi_agent） | executing-plans |
+| 任务之间有强依赖（顺序不能变、前一步输出影响后一步） | executing-plans |
+| 你想逐批审阅，保持全程介入 | executing-plans |
+| 平台支持多 agent，任务大部分独立 | subagent-driven-development |
+| 你信任流程，想最大化自主执行时间 | subagent-driven-development |
+| 第一次用 Superpowers，想先观察 | executing-plans（更直接，便于理解） |
+
+---
+
+## 三、TDD 在 Superpowers 里的含义
+
+TDD（测试驱动开发）在 Superpowers 里不是可选项，而是执行阶段的**内置纪律**。理解三件事：
+
+### 红-绿-重构（RED-GREEN-REFACTOR）的含义
+
+**RED**：写一个**目前会失败**的测试，描述你想要的行为。运行它，确认它真的失败，并且是**因为正确的原因**失败（比如 `expect(result).toBe(true)` 失败，不是语法报错失败）。
+
+**GREEN**：写**最少量**的代码，让这个测试通过。不要顺手加其他功能，不要「把后面可能用到的逻辑一起写了」。代码可以很丑，只要测试绿了就行。
+
+**REFACTOR**：在测试全部绿的前提下，整理代码结构、提取重复、改名字、拆函数。整理过程中随时运行测试，确保没有变红。
+
+### 为什么「看到测试失败」是必须的
+
+如果你写了一个测试但没有看到它失败，你不知道这个测试是否真的在测它声称要测的东西。一个从来没有失败过的测试，可能是：
+- 测试逻辑写错了（永远通过）
+- 测试测的不是你以为的那个行为
+
+在 Superpowers 里，agent 被要求**必须运行并看到测试失败**，再去写实现代码。
+
+### 「发现先写了实现代码」会发生什么
+
+如果在执行过程中，agent 发现自己（或之前的某次编辑）已经写了实现代码但还没有对应的测试，它**会删掉那段实现代码**，从写测试开始重来。
+
+这条规则的表述是：
+
+> Write code before the test? Delete it. Start over.  
+> No exceptions: Don't keep it as "reference", don't "adapt" it while writing tests, don't look at it. Delete means delete.
+
+这在遗留代码场景里需要特别注意——如果你有大量没有测试的已有代码，不要期望 agent 直接给现有函数补测试而不触碰这条规则。推荐做法见下方「中级常见卡点 FAQ」。
+
+---
+
+## 四、Code Review 双向循环
+
+Superpowers 把 code review 拆成了两个方向：**发起评审**和**接收评审**。
+
+### 发起评审（requesting-code-review）
+
+执行计划过程中，每批任务完成后，agent 会组装一段精确的评审上下文（你实现了什么、spec 要求是什么、从哪个 commit 到哪个 commit），然后派出一个子 agent 专门做评审。
+
+这个子 agent 的角色是「对照需求审查代码」，它不知道你们对话里发生了什么，它只看代码和 spec。
+
+结果三级：
+- **Critical**：阻塞前进，必须修复再继续（例如：功能完全没实现、或实现方向错了）
+- **Important**：进入下一批之前修复（例如：边界情况没处理、测试覆盖不够）
+- **Minor**：记录下来，不阻塞（例如：变量名不清晰、可以抽一个辅助函数）
+
+### 接收评审（receiving-code-review）
+
+当 agent 收到评审反馈时，它遵循一套特定的处理模式，核心是**先理解，再验证，再实施**：
+
+1. 完整读完所有反馈，不立刻开始改
+2. 把自己理解的要求复述一遍（或对不清楚的项目先问清楚）
+3. 对照代码库验证反馈是否准确
+4. 如果反馈在技术上是错的（比如破坏了你们已有的架构决定），推回并说明理由
+5. 按顺序修复：阻塞类 → 简单类 → 复杂类
+
+**「推回」的情况是正常的**：如果评审建议添加一个代码库里根本不会被调用的功能，agent 应该回答「代码库里没有任何地方调用这个，按 YAGNI 原则是否删掉？」而不是直接加上去。
+
+---
+
+## 五、示例 A：小功能交付（从想法到可合并分支）
+
+**场景**：在现有 Web 应用里给登录表单增加前端校验（必填 + 邮箱格式）。
+
+**参考话术**：
 
 1. 「我想给登录表单加必填和邮箱格式校验，先别写代码，帮我理清设计和边界。」  
-   - **预期**：追问场景、错误展示、是否与后端已有校验重复；输出分块、可阅读的设计说明，而非直接贴补丁。
+   **预期**：Agent 问 1-2 个问题（表单是哪个框架？错误提示在 input 下方还是表单顶部？），给出设计方案（前端校验 + 测试策略），写 spec 文档，你确认。
 
-2. 「设计我认可了，按我们仓库习惯用独立分支/worktree 开干。」  
-   - **预期**：创建或切换到隔离工作区、基线测试可运行（与 **using-git-worktrees** 一致）。
+2. 「设计认可了，按仓库习惯用独立 worktree 开干。」  
+   **预期**：新分支创建，基线测试跑过，确认干净。
 
-3. 「根据刚确认的设计写实现计划，任务要小到能逐步提交。」  
-   - **预期**：任务带路径、验证方式；粒度适合 **writing-plans** 风格。
+3. 「根据 spec 写实现计划，任务粒度要细。」  
+   **预期**：计划文件里包含：写校验函数的测试 → 实现校验函数 → 写表单组件集成测试 → 集成到表单 → 端到端验证。每步有文件路径和验证命令。
 
-4. 「按计划执行；实现里测试先行。」  
-   - **预期**：红-绿-重构节奏、关键行为有测试；执行方式可能是批处理检查点或子 agent（取决于平台与对话走向）。
+4. 「按计划执行，测试先行。」  
+   **预期**：红-绿-重构节奏，每个任务完成后有 commit。可能中途停下来问你一个设计问题（正常，说明 agent 遇到了 spec 没覆盖的边界）。
 
-5. 「对照 plan 做一次审查，有严重问题先停。」  
-   - **预期**：按严重度列问题；关键问题阻塞继续堆功能。
+5. 「对照 spec 做一次审查，Critical 的先修。」  
+   **预期**：如果有问题，按三级分类列出；Critical 需要你确认处理方式。
 
-6. 「任务做完了，总结合并选项和测试状态。」  
-   - **预期**：测试状态、merge/PR/保留或丢弃 worktree 等选项（**finishing-a-development-branch**）。
+6. 「任务都完成了，汇总一下选项。」  
+   **预期**：测试状态汇总，merge/PR/保留/丢弃的选项，你选择后执行。
 
-**培训检查点**：参与者能说出七步中自己卡在的一步，并能打开 [README.md](../../README.md) 对应条对照。
+**培训检查点**：你能说出七步里你在哪一步感觉「这里慢了」或「这里 agent 问了不必要的问题」——这说明你开始理解流程的边界了。
 
-### 示例 B：修 Bug（系统化 + 验证再收工）
+---
+
+## 六、示例 B：修 Bug（系统化 + 验证再收工）
 
 **场景**：生产环境偶现 500，日志只有堆栈片段，本地难复现。
 
-**建议话术**
+**参考话术**：
 
-1. 「我们先别改代码。这个报错在日志里是 [摘录]，帮我用系统化步骤缩小根因范围。」  
-   - **预期**：分阶段提问（复现条件、最近变更、假设与验证顺序），而非直接改一处试一下。
+1. 「我们先别改代码。错误日志是这段：[粘贴堆栈]。帮我系统化地缩小根因范围。」  
+   **预期**：Agent 启动 systematic-debugging 流程——先问复现条件（频率、特定用户、特定输入？）、最近变更、相关组件边界。不会直接猜一个原因就去改。
 
-2. 「当前最可能的假设是 X，列出最小验证步骤，再决定改哪里。」  
-   - **预期**：可执行的验证（加日志、开关、缩小输入等）与「若验证失败则下一步」。
+2. 「当前最可能的假设是 [X]，列出最小验证步骤，再决定改哪里。」  
+   **预期**：具体可执行的验证步骤（加一行日志、构造特定输入、检查特定配置），以及「如果验证失败，下一个假设是什么」。
 
-3. 「修复已经贴上，在宣称解决之前列出验证清单。」  
-   - **预期**：**verification-before-completion** 类检查：哪些测试/手工步骤证明修复有效且无回归。
+3. 「修复代码已经写好，在宣布解决之前给我一个验证清单。」  
+   **预期**：verification-before-completion skill 列出验证项：哪些测试要过、哪些手动步骤要确认、有没有潜在回归点。
 
-**培训检查点**：强调「证据先于结论」；与 README **Philosophy** 对齐。
+**培训检查点**：对比你之前处理偶发 500 的方式——你通常到第几步才「觉得可以了」就收工？这里的流程是否让你多做了一步但减少了「以为修好了又出问题」的概率？
+
+---
+
+## 七、示例 C：给遗留代码补测试
+
+**场景**：有一个 `UserService` 类，几百行，没有测试，你想在改动它之前先加测试保底。
+
+**关键点（避免踩坑）**：
+
+不要直接让 agent 「给 `UserService` 加测试」。原因是：TDD skill 的规则是「先写测试，看它失败，再写实现」，但这段代码已经存在了，你不想删掉再重写。
+
+**推荐做法**：
+
+1. 先在 `CLAUDE.md` / `AGENTS.md` 里加一条：
+   ```markdown
+   ## Testing Legacy Code
+   For adding tests to existing code (not new features), write characterization tests.
+   Do NOT delete existing implementation code to force TDD order.
+   ```
+
+2. 然后让 agent：「给 `UserService` 里的 `createUser` 方法写表征测试（characterization tests），目的是记录现有行为，不是驱动新实现。」
+
+**预期**：Agent 读 `createUser` 的代码，理解它现在的行为（包括边界情况），写一批测试来描述这些行为。这些测试通过，作为安全网。之后你修改代码时，如果破坏了原有行为，测试会立即报告。
+
+---
+
+## 八、中级常见卡点 FAQ
+
+**Q1：计划粒度太粗，agent 执行到一半跑偏了，怎么办？**
+
+停下来（直接告诉 agent 「先停一下」），重新看计划文件，找到粒度不够细的任务，让 agent 把那个任务拆得更细。通常「实现某功能」需要被拆成「写测试 → 看失败 → 写实现 → 看通过 → 重构 → commit」。
+
+**Q2：TDD 和遗留代码怎么协作？**
+
+见示例 C。核心思路：用 `CLAUDE.md` 告诉 agent 「这是补测试场景，不是新功能 TDD 场景」，然后用「表征测试」（描述现有行为）而不是「驱动测试」（先失败再实现）的方式处理。
+
+**Q3：子 agent 上下文隔离是什么意思？**
+
+在 subagent-driven-development 模式下，每个任务的执行子 agent 是全新启动的，它只收到「这个任务做什么、依赖哪些文件、spec 是什么」的精确指令，没有你们之前的对话历史。好处是它不会受之前会话里某个错误判断的影响；代价是如果你在对话里临时改了某个决定，需要把改变显式告诉 agent（更新 spec 或在计划里加注），否则子 agent 不会知道。
+
+**Q4：brainstorming 结束之后 spec 写到哪里了，我去哪里找？**
+
+默认路径是 `docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md`。如果你的项目有自己的文档目录习惯，在 `CLAUDE.md` 里指定就行，agent 会按你的路径存。
+
+**Q5：我可以跳过某步吗？比如已经有 spec 文件，可以直接从 writing-plans 开始吗？**
+
+可以。七步流程是按序触发的，但你可以从任何一步开始告诉 agent「我有一份 spec，帮我写计划」。Agent 会直接用你提供的 spec，不会强制你从头来一遍 brainstorming。
+
+**Q6：evaluation 子 agent 和我在对话里说的话冲突了怎么办？**
+
+如果你在对话中做了某个设计决定，但 spec 文件里没有更新，评审子 agent 会按 spec 来判断，可能会把你「对话里决定的修改」标记成「不符合 spec」。解决方式：每次你在对话里确认了修改，让 agent 同步更新 spec 文件。
+
+---
 
 ## 下一步
 
-- 入门叙事：[初级](../beginner/README.md)  
-- 扩展与治理：[高级](../advanced/README.md)  
+- 入门叙事：[初级](../beginner/README.md)
+- 扩展与治理：[高级](../advanced/README.md)
 - 挂接原理：[integration](../integration/README.md)
 
 返回 [_tech_docs 总索引](../README.md)。
