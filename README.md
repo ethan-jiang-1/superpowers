@@ -24,6 +24,10 @@ Thanks!
 - Jesse
 
 
+## Tech docs (adoption & platform integration)
+
+Tech docs under [_tech_docs/README.md](_tech_docs/README.md): **beginner / intermediate / advanced** (adoption depth) plus **integration** (how Superpowers hooks into Cursor, Claude Code, Codex, OpenCode, and Gemini).
+
 ## Installation
 
 **Note:** Installation differs by platform. Claude Code or Cursor have built-in plugin marketplaces. Codex and OpenCode require manual setup.
