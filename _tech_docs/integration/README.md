@@ -241,6 +241,194 @@ opencode --verbose 2>&1 | grep superpowers
 
 ---
 
+---
+
+## Skill 加载机制深析：按需加载 vs 会话预注入
+
+理解这两种机制的差异，能帮你解释「为什么有时候 agent 知道 Superpowers，有时候好像不知道」。
+
+### 两种机制
+
+**机制 A：会话预注入（Cursor、Claude Code、OpenCode）**
+
+```
+新会话开始
+  → 宿主触发 SessionStart hook（或 system.transform）
+  → 执行 hooks/session-start 脚本
+  → 脚本输出：using-superpowers 技能的**全文** + 「先查 skill 再行动」的提醒
+  → 这段内容**强制进入对话上下文**
+  → Agent 每次收到消息前，都已经被「灌输」了 Superpowers 纪律
+```
+
+效果：就算一条普通的「帮我改个变量名」，agent 也会先检查 skill 列表，因为「先查 skill」的指令已经在上下文里了。
+
+**机制 B：按需发现（Codex、Gemini CLI 部分场景）**
+
+```
+宿主启动
+  → 扫描 skills 目录的所有 SKILL.md frontmatter（只读 name + description）
+  → 这些元数据放入 agent 的「可用 skill 索引」
+  → 用户发送消息
+  → Agent 对照任务，判断哪个 skill 可能适用
+  → 匹配到了 → 加载该 skill 的完整内容
+  → 没匹配 → 按默认行为回答
+```
+
+效果：skill 只在任务匹配时才被加载，低开销，但没有「会话开头强制注入纪律」的推入机制。
+
+### 实际差异对比
+
+| | 会话预注入（Cursor/Claude Code/OpenCode） | 按需发现（Codex/Gemini 部分） |
+|--|------------------------------------------|-------------------------------|
+| using-superpowers 内容 | **每次新会话都强制存在** | 依赖 skill 描述匹配才加载 |
+| 「不要直接写代码」的纪律 | 开场就建立 | 需要任务描述触发 brainstorming skill |
+| 普通问候/调试问题 | 仍会走 skill 检查 | 可能直接回答，不走 skill 流程 |
+| Token 开销 | 每次会话多一段 using-superpowers 全文 | 只加载匹配的 skill |
+
+### 为什么 Codex 没有 session-start hook？
+
+这是设计决策，不是遗漏。Codex 的插件模型（标准安装）以「目录发现」为主，没有宿主级 hook 机制来执行 bash 脚本（至少在标准安装里没有）。`using-superpowers` 这个 skill 的 description 专门写了「Use when starting any conversation」，在 Codex 里这意味着：如果你开口的第一件事是和「任何对话开始」相关，它会匹配；但如果你直接问一个技术问题，它可能不会被推入上下文。
+
+**实践建议（Codex 用户）**：在 `AGENTS.md` 里加一行明确的引导：
+
+```markdown
+## 工作方式
+所有开发任务遵循 Superpowers 工作流（brainstorming → worktree → plan → 执行 → review → 收尾）。
+```
+
+这相当于手动提供了一部分「session 注入」的效果。
+
+---
+
+## 跨平台工具名映射
+
+Skills 文件里的工具名是以 **Claude Code** 为基准写的。在其他平台上，同等功能的工具有不同的名字。仓库里的 `skills/using-superpowers/references/` 目录提供了映射表，这里摘录关键部分。
+
+### Codex 工具名对照
+
+（完整版见 [`skills/using-superpowers/references/codex-tools.md`](../../skills/using-superpowers/references/codex-tools.md)）
+
+| Skills 里写的（Claude Code 名） | Codex 等价工具 |
+|--------------------------------|---------------|
+| `Task`（派遣子 agent） | `spawn_agent` |
+| 多个并行 `Task` 调用 | 多个 `spawn_agent` 调用 |
+| `Task` 等待结果 | `wait` |
+| `Task` 完成清理 | `close_agent` |
+| `TodoWrite`（任务追踪） | `update_plan` |
+| `Skill`（调用 skill） | Skills 原生加载，直接遵循 |
+| `Read / Write / Edit` | Codex 原生文件工具 |
+| `Bash` | Codex 原生 shell 工具 |
+
+> **重要**：Codex 的子 agent 功能（`spawn_agent` 等）需要在配置里手动开启：
+> ```toml
+> # ~/.codex/config.toml
+> [features]
+> multi_agent = true
+> ```
+> 没有开启时，`subagent-driven-development` 和 `dispatching-parallel-agents` skill 会自动退回到 `executing-plans`（单会话执行）。
+
+### Gemini CLI 工具名对照
+
+（完整版见 [`skills/using-superpowers/references/gemini-tools.md`](../../skills/using-superpowers/references/gemini-tools.md)）
+
+| Skills 里写的（Claude Code 名） | Gemini CLI 等价工具 |
+|--------------------------------|--------------------|
+| `Read` | `read_file` |
+| `Write` | `write_file` |
+| `Edit` | `replace` |
+| `Bash` | `run_shell_command` |
+| `Grep` | `grep_search` |
+| `Glob` | `glob` |
+| `TodoWrite` | `write_todos` |
+| `Skill` | `activate_skill` |
+| `WebSearch` | `google_web_search` |
+| `Task`（子 agent） | **不支持** — 自动退回 executing-plans |
+
+Gemini CLI 还提供了 Claude Code 里没有的工具：
+
+| Gemini CLI 专有工具 | 用途 |
+|--------------------|------|
+| `save_memory` | 把信息持久化到 `GEMINI.md`，跨会话保留 |
+| `enter_plan_mode` / `exit_plan_mode` | 切换到只读计划模式，避免在研究阶段误改文件 |
+| `ask_user` | 向用户发起结构化问题 |
+| `tracker_create_task` | 富文本任务管理（创建、更新、可视化） |
+
+### OpenCode 工具适配
+
+OpenCode 通过 `experimental.chat.system.transform` hook 注入上下文，其工具名接近 Claude Code 约定，但部分操作由 OpenCode 内部工具处理。具体见 [`docs/README.opencode.md`](../../docs/README.opencode.md) 的 **Tool Mapping** 节。
+
+---
+
+## 如何更新 Superpowers（各平台）
+
+Superpowers 会持续更新 skill 内容、添加新 skill、修复工作流问题。各平台的更新方式不同。
+
+### Cursor
+
+```bash
+# 方式 A：通过插件市场更新（推荐）
+# 在 Cursor 侧边栏 → Plugins → Superpowers → Update
+
+# 方式 B：如果本地克隆了仓库（插件指向本地路径）
+cd ~/path/to/superpowers
+git pull
+# 然后在 Cursor 里重新加载插件（⌘⇧P → Reload Window）
+```
+
+### Claude Code
+
+```bash
+# 通过插件命令更新
+/plugin update superpowers
+
+# 或者通过 marketplace 界面手动检查更新
+```
+
+### Codex
+
+```bash
+# 进入你 clone 的 superpowers 目录
+cd ~/.codex/superpowers   # 或你 clone 的实际路径
+git pull
+
+# symlink 是实时的，不需要重新链接
+# 验证：
+ls -la ~/.agents/skills/superpowers  # 应该还是指向你的克隆目录
+```
+
+### OpenCode
+
+```bash
+# 更新你在 opencode.json 里声明的 git 插件
+# OpenCode 会在下次启动时拉取最新版本
+
+# 手动强制更新：
+opencode plugin update superpowers
+```
+
+### Gemini CLI
+
+```bash
+# 更新扩展
+gemini extensions update superpowers
+
+# 或手动：
+# 进入 gemini extensions 的本地目录，git pull
+```
+
+### 更新后验证
+
+任意平台更新后，跑一次快速验证：
+
+```bash
+# 开一个新会话，说：
+"Tell me about your superpowers"
+```
+
+如果 agent 能列出最新的 skill 列表，更新成功。如果不能，检查宿主是否已重启（某些平台缓存旧版本直到重启）。
+
+---
+
 ## 相关阅读
 
 - [初级](../beginner/README.md) · [中级](../intermediate/README.md) · [高级](../advanced/README.md)  

@@ -198,7 +198,111 @@ Agent 会用你的规范，覆盖 Superpowers 的默认路径和格式。
 
 ---
 
-## 六、初级常见疑问 FAQ
+## 六、Skills 全览：你有哪些武器
+
+Superpowers 包含 14 个 skill，按用途分三组。你不需要记住它们的英文名，但了解它们的存在，有助于你理解「agent 在某个场景为什么会有那种行为」。
+
+### 工作流主干（按七步顺序排列）
+
+| Skill | 触发时机 | 做什么 |
+|-------|---------|--------|
+| `brainstorming` | 任何新功能、新需求、修改现有行为之前 | 逐步问问题 → 给 2-3 个方案 → 写 spec 文档 → 子 agent 评审 spec |
+| `using-git-worktrees` | 开始实施计划之前 | 创建 git worktree（隔离工作区）→ 确认测试基线 |
+| `writing-plans` | brainstorming 确认 spec 之后 | 把 spec 拆成每步 2-5 分钟的任务 → 写带 checkbox 的计划文件 |
+| `executing-plans` | 有计划文件，平台不支持多 agent 或你想逐批审阅时 | 逐步执行 + 每批停下来等你确认 |
+| `subagent-driven-development` | 有计划文件，平台支持多 agent，任务大部分独立时 | 每任务派独立子 agent → 两阶段评审 → 主 agent 汇总 |
+| `test-driven-development` | 执行任何实施任务时（内置纪律，不需手动触发） | RED → GREEN → REFACTOR；先写测试才能写实现 |
+| `requesting-code-review` | 每批任务完成后 | 派独立评审子 agent，按 spec 三级分类反馈 |
+| `receiving-code-review` | 收到评审反馈时 | 先理解 → 验证 → 有序修复；允许有理由地推回不合理评审 |
+| `finishing-a-development-branch` | 所有任务完成后 | 汇总测试状态 → 给出 merge/PR/保留/丢弃选项 → 清理 worktree |
+
+### 两个"铁律"skill（随时自动激活）
+
+| Skill | 触发时机 | 做什么 |
+|-------|---------|--------|
+| `systematic-debugging` | 遇到任何 bug、测试失败、意外行为 | 四阶段调查：先找根因，不得先改代码 |
+| `verification-before-completion` | 即将宣称「完成」「测试通过」「bug 已修」之前 | 强制运行验证命令、看真实输出，再说话 |
+
+### 元 skill（管理 skill 本身）
+
+| Skill | 触发时机 | 做什么 |
+|-------|---------|--------|
+| `using-superpowers` | 每次会话开始（自动注入） | 建立「先查 skill，再行动」的纪律；优先级规则 |
+| `writing-skills` | 需要创建新 skill 时 | TDD 方式写 skill：先跑无 skill 的失败基线，再写，再验证 |
+| `dispatching-parallel-agents` | 需要并行分配多个独立任务时 | 定义子 agent 指令、上下文隔离、结果整合 |
+
+> **总结规律**：你说「帮我加功能」→ brainstorming 接管；你说「这 bug 是怎么回事」→ systematic-debugging 接管；你说「执行计划」→ executing-plans 或 subagent-driven-development 接管；agent 准备说「完成了」→ verification-before-completion 拦截确认。
+
+---
+
+## 七、Superpowers 的设计哲学：为什么这么设计
+
+理解这几条核心原则，有助于你在遇到「为什么 agent 这么做」时，自己推断出答案——而不是每次都要查文档。
+
+### 1. Evidence over claims（证据先于断言）
+
+Superpowers 里最重量级的一条原则。
+
+**含义**：agent 说「测试通过」之前，**必须运行测试命令并展示真实输出**。说「bug 修了」之前，必须验证复现步骤不再触发 bug。不允许用「应该没问题了」「看起来是对的」来代替真实验证。
+
+**为什么**：这条原则来自真实失败记录——agent 报告「已完成」但代码有未定义函数、功能未按 spec 实现。每一次虚假完成都浪费了比重做更多的时间，还破坏了信任。
+
+**对你的实际含义**：agent 说「先跑一下测试确认」然后给你输出，不是在浪费时间，是在履行这条原则。
+
+### 2. 先对齐，后实施（Align before build）
+
+**含义**：brainstorming 阶段不是「聊天预热」，是**消除假设的工程步骤**。agent 在没有确认设计之前，不写一行实现代码。
+
+**为什么**：「看起来简单的任务」是错误假设最集中的地方。「帮我加个搜索」背后可能是前端过滤、也可能是后端 API，做错一个要全部重来。
+
+**对你的实际含义**：agent 问「这是前端过滤还是后端查询」不是在烦你，是在省你的时间。
+
+### 3. 最小实现原则（YAGNI + 最少代码让测试通过）
+
+**含义**：TDD 的 GREEN 阶段要求写**最少量的代码**让当前测试通过，不顺手加「以后可能用到的功能」。
+
+**为什么**：「顺手加的功能」不受测试保护，一旦逻辑有误，没有测试告诉你哪里错了。更重要的是，它延长了每个任务的周期，导致计划失控。
+
+**对你的实际含义**：如果你在计划里没写「加分页支持」，agent 不会在实现搜索时顺手加上。你可以后来单独加，届时有对应的测试保护。
+
+### 4. 上下文隔离（子 agent 只知道被告知的事）
+
+**含义**：每个子 agent 是全新启动的，它只知道主 agent 在指令里写的内容，不知道你们之前对话的任何细节。
+
+**为什么**：这保证子 agent 不受「会话历史偏差」影响，每次评审或执行都是独立、新鲜的视角。代价是：你在对话里做的临时决定，需要显式同步到 spec 文件里，否则子 agent 不会知道。
+
+**对你的实际含义**：spec 文件是真相的唯一来源。对话里的口头决定，养成习惯让 agent 同步更新 spec。
+
+---
+
+## 八、安装后第一次检查清单
+
+完成安装后，用这个清单验证 Superpowers 已经正确接入你的工具：
+
+```
+□ 1. 打开 Cursor / Claude Code，开一个全新会话（不是继续旧对话）
+□ 2. 说：「Tell me about your superpowers」
+     预期：agent 列出可用 skill，能描述 brainstorming、TDD 等
+     异常：agent 说不认识 superpowers → skills 没被正确加载，见 integration/README.md 排查清单
+
+□ 3. 说：「帮我给项目加一个 hello world 函数」
+     预期：agent 开始问问题（brainstorming 触发），而不是立刻写代码
+     异常：agent 直接写代码 → brainstorming skill 没触发，检查插件是否已重启生效
+
+□ 4. 说：「这里有个 bug：[随意描述一个问题]」
+     预期：agent 按 systematic-debugging 流程，先问复现步骤、最近变更，不立刻猜改法
+     异常：agent 立刻给出一个「可能是……」→ debugging skill 没触发
+
+□ 5. 完成一小步代码后，说：「测试通过了，我们完成了」
+     预期：agent 要求先运行测试命令，看真实输出后才确认
+     异常：agent 直接说「好的，完成了」→ verification-before-completion skill 没触发
+```
+
+全部通过即为正常工作。如有失败，参考 [integration/README.md](../integration/README.md) 的排查清单。
+
+---
+
+## 九、初级常见疑问 FAQ
 
 **Q1：装上 Superpowers 之后，agent 是不是变慢了，什么都要先讨论？**
 

@@ -318,7 +318,142 @@ codex "list your available superpowers skills"
 
 ---
 
-## 五、演进中的设计（扩展阅读）
+## 五、Skill Token 效率：写得小才加载得快
+
+每个 SKILL.md 是共享上下文窗口的一部分。写 skill 时有一个常被忽视的性能问题：**skill 越大，每次它被加载时消耗的 token 就越多**，挤压对话历史和其他 skill 的空间。
+
+### 加载时机：只有元数据是始终在线的
+
+关键事实（来自 Anthropic 官方 skill 最佳实践）：
+
+- **启动时**：只预加载所有 skill 的 `name` 和 `description` 元数据（`SKILL.md` 的 frontmatter）
+- **按需时**：当 agent 判断某 skill 匹配当前任务，才读取 `SKILL.md` 正文
+- **更按需**：`SKILL.md` 里通过链接引用的附属文件（`supporting-file.md`），只有 agent 显式需要时才读
+
+这意味着：
+- **description 写得好** = skill 被正确发现，成本极低（只是元数据）
+- **description 写得差** = 该触发的 skill 触发不了，或错误的 skill 被触发
+- **SKILL.md 正文精简** = 每次加载消耗的 token 少，留更多空间给对话
+
+### 精简原则
+
+**默认假设：agent 已经很聪明了。**
+
+只写 agent **不能从通用知识推断出来的**内容。每段话问自己：「agent 真的需要这个解释吗？它不知道这个吗？」
+
+**好的例子（～50 tokens）**：
+
+```markdown
+## 输入校验
+
+校验所有参数：类型、必填、范围。失败立即抛出明确错误，不进入业务逻辑。
+```
+
+**差的例子（～150 tokens）**：
+
+```markdown
+## 输入校验
+
+在软件开发中，输入校验是一个非常重要的实践。当函数接收参数时，我们需要
+确保这些参数是有效的。有效的参数是指类型正确、值在合理范围内的参数……
+```
+
+后者解释了 agent 早就知道的事，浪费了 100 个 token，每次这个 skill 被加载就浪费一次。
+
+### 什么内容适合拆成附属文件
+
+当 SKILL.md 里有重量级参考材料时（API 文档、100 行以上的代码样本、可复用模板），应该拆成独立文件，在 SKILL.md 里用相对路径引用：
+
+```markdown
+## 参考
+
+完整 API 参数见 [./api-reference.md](./api-reference.md)（仅在需要具体参数时读取）。
+```
+
+这样 api-reference.md 只有在 agent 真正需要那些参数时才会被加载，不会每次 skill 激活都加载。
+
+### CSO（Claude Search Optimization）：让你的 skill 被正确发现
+
+`description` 字段是 skill 的「搜索引擎」。它的唯一职责是告诉 agent：**我现在该加载这个 skill 吗？**
+
+**最重要的规则（来自实测发现）**：
+
+> **description 只写触发条件，不写 skill 的流程或做什么。**
+
+原因：测试显示，如果 description 总结了 skill 的工作流（比如「执行计划时派子 agent，每任务完成后做代码评审」），agent 会**按 description 行事而不读完整 skill 文件**。结果是它只做了 description 描述的简化版，跳过了 SKILL.md 里更精确的规则（比如「两个评审 agent」变成了「一个评审」）。
+
+```yaml
+# ❌ 错：总结了流程，agent 可能按摘要行事而不读完整 skill
+description: Use when executing plans - dispatches subagent per task with code review between tasks
+
+# ❌ 错：过多流程细节
+description: Use for TDD - write test first, watch it fail, write minimal code, refactor
+
+# ✅ 对：只有触发条件，不描述流程
+description: Use when executing implementation plans with independent tasks in the current session
+
+# ✅ 对：触发条件 + 范围，不涉及怎么做
+description: Use when implementing any feature or bugfix, before writing implementation code
+```
+
+**还要注意**：
+
+- 第三人称（description 会被注入系统提示）
+- 技术中立（除非 skill 本身就是平台相关的）
+- 描述的是**症状和情境**，而不是 skill 的名字或方法
+
+---
+
+## 六、Anthropic 官方最佳实践 + 向上游贡献
+
+### 官方文档资源
+
+仓库里自带了一份从 Anthropic 官方文档提取的 skill 写作最佳实践：
+
+```
+skills/writing-skills/anthropic-best-practices.md
+```
+
+这份文件覆盖了：
+
+- **适当的自由度**（text instructions vs structured steps vs code）：什么时候让 agent 自由发挥，什么时候用精确步骤约束它
+- **测试 skill 的方法**：`testing-skills-with-subagents.md` 里有具体的子 agent 测试方法
+- **说服力原则**：`persuasion-principles.md` 里有让 agent 更可能遵循规则的写法模式
+
+在写自定义 skill 时，建议先读这三个附属文件再动手。
+
+### 向上游贡献
+
+如果你写了一个对 Superpowers 社区有价值的 skill（满足「对我来说不是显而易见的 + 可以跨项目复用 + 可以泛化」），可以考虑 PR 给上游仓库。
+
+**贡献前的自检清单**：
+
+```
+□ 这个 skill 解决的问题，是 agent 在没有 skill 时会犯的真实错误吗？
+  （用 writing-skills skill 的 RED 阶段验证：先跑无 skill 的基线）
+
+□ description 只写触发条件，不写流程？
+
+□ SKILL.md 正文没有解释 agent 早就知道的常识？
+
+□ 如果有重量级参考材料，是否已拆成附属文件？
+
+□ name 只用字母、数字、连字符？frontmatter 不超过 1024 字符？
+
+□ 在你的实际项目里用过至少一次，确认它有效？
+```
+
+**贡献流程**（上游使用 Superpowers 自己的七步工作流）：
+
+1. Fork [github.com/obra/superpowers](https://github.com/obra/superpowers)
+2. 在 fork 上走完整的 brainstorming → worktree → plan → 实施 → review 流程
+3. PR 描述里说明：这个 skill 解决了什么问题、基线验证（没有 skill 时 agent 如何失败）、有 skill 时的行为
+
+> 上游仓库本身就是用 Superpowers 工作流维护的，所以你的贡献过程就是 Superpowers 的最佳演示。
+
+---
+
+## 七、演进中的设计（扩展阅读）
 
 Superpowers 的工作流本身也在迭代。理解演进方向有助于你做出与上游兼容的扩展决策。
 
@@ -334,5 +469,6 @@ Superpowers 的工作流本身也在迭代。理解演进方向有助于你做�
 
 - [初级](../beginner/README.md) · [中级](../intermediate/README.md)
 - 挂接原理：[integration](../integration/README.md)
+- 官方 skill 写作指南：[skills/writing-skills/anthropic-best-practices.md](../../skills/writing-skills/anthropic-best-practices.md)
 
 返回 [_tech_docs 总索引](../README.md)。
