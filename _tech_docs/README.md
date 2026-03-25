@@ -2,7 +2,7 @@
 
 本目录是与仓库根目录 [README.md](../README.md) 互补的学习与参考材料。安装命令仍以根 README 及各平台 `INSTALL` / `docs/README.*.md` 为唯一权威。
 
-## 四个子目录（与最初计划对齐）
+## 子目录
 
 | # | 子目录 | 内容 |
 |---|--------|------|
@@ -10,6 +10,7 @@
 | 2 | [intermediate/](intermediate/README.md) | **中级** — 日常交付、七步工作流、端到端示例（小功能 / 修 bug） |
 | 3 | [advanced/](advanced/README.md) | **高级** — 自定义 skill、并行与子 agent、治理与演进设计 |
 | 4 | [integration/](integration/README.md) | **挂入原理** — 仓库由哪些部分组成（不止是 skills）、各 coding agent 如何接入、安装语义对照表 |
+| Q&A | [question_and_answer/](question_and_answer/README.md) | **典型问题解答** — 深度问题的源码级解答（安装范围、worktree 原理等） |
 
 前三个是**采纳深度**；第四个是**背后机制**（Cursor / Claude Code / Codex / OpenCode / Gemini 的差异）。
 
@@ -85,3 +86,4 @@ flowchart LR
 | 中级采纳与工坊示例 | [intermediate/README.md](intermediate/README.md) |
 | 高级扩展与治理 | [advanced/README.md](advanced/README.md) |
 | 各 agent 如何挂入、是否只有 skills | [integration/README.md](integration/README.md) |
+| 深度问题（安装范围？worktree 是什么？） | [question_and_answer/README.md](question_and_answer/README.md) |
