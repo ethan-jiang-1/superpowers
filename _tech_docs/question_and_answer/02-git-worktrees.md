@@ -110,14 +110,14 @@ Agent 会按以下优先级决定把 worktree 放哪里：
 
 ```
 1. 检查项目里是否已有 `.worktrees/` 或 `worktrees/` 目录 → 有就用
-2. 检查 `CLAUDE.md` / `AGENTS.md` 里是否指定了偏好 → 有就用
+2. 检查 `CLAUDE.md` 里是否指定了偏好 → 有就用
 3. 以上都没有 → 问你要项目内目录，还是 `~/.config/superpowers/worktrees/<project-name>/`
 ```
 
 所以要特别注意：**源码并不是“永远默认用 `.worktrees/`”**。更准确的说法是：
 
 - 如果项目里已经有 `.worktrees/`，它优先
-- 如果项目规则文件里指定了位置，遵从规则文件
+- 如果 `CLAUDE.md` 里指定了位置，遵从这个偏好
 - 如果两者都没有，agent 应该问用户
 
 ---

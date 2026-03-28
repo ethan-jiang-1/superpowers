@@ -95,16 +95,20 @@
 
 ### 原理
 
-[_tech_docs/advanced/01-writing-skills.md](../advanced/01-writing-skills.md) 明确给出优先级：
+[docs/README.opencode.md](../../docs/README.opencode.md) 明确写：
 
 ```text
-项目 skill > 个人 skill > Superpowers 核心 skill
+Create project-specific skills in `.opencode/skills/` within your project.
+Skill Priority: Project skills > Personal skills > Superpowers skills
 ```
 
-并给出项目级 skill 路径：
+仓库里还有一份直接验证优先级的测试：
 
-- Claude Code / Cursor：`.claude/skills/...`
-- OpenCode：`.opencode/skills/...`
+[tests/opencode/test-priority.sh](../../tests/opencode/test-priority.sh)
+
+```text
+Verifies that skills are resolved with correct priority: project > personal > superpowers
+```
 
 ### 这能控制什么？
 
@@ -116,7 +120,7 @@
 
 那么你可以：
 
-- 在项目里放一个同名或更具体触发条件的 skill
+- 在 `.opencode/skills/` 里放一个同名或更具体触发条件的 skill
 - 让这个项目优先加载你的版本
 
 ### 优点
@@ -130,6 +134,7 @@
 - 成本比写 `CLAUDE.md` 高
 - 需要你自己维护 skill 文本质量
 - 如果命名 / description 处理不好，可能出现“原 skill 和新 skill 都触发”的问题
+- 当前仓库里，对这套“项目 skill 覆盖”机制的主证据最强的是 OpenCode；其他平台这里不展开写死
 
 ### 适合谁
 

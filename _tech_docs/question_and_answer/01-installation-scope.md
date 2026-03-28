@@ -445,7 +445,7 @@ YOU ABSOLUTELY MUST invoke the skill.
 - `GEMINI.md`
 - 当前对话里的直接要求
 
-[_tech_docs/beginner/03-controllability.md](../beginner/03-controllability.md) 还给了明确例子：
+例如你可以直接在项目规则里声明：
 
 - 不使用 TDD
 - 不使用 git worktrees
@@ -454,23 +454,32 @@ YOU ABSOLUTELY MUST invoke the skill.
 
 所以：**不需要卸载 Superpowers，也可以让某个项目只吃到你允许的那部分。**
 
-### 控制杆 2：项目级 skills（部分平台）
+### 控制杆 2：项目级 skills（当前主证据以 OpenCode 为主）
 
-[_tech_docs/advanced/01-writing-skills.md](../advanced/01-writing-skills.md)：
+当前仓库里，关于“项目级 skill 可以覆盖 Superpowers”的**最明确主证据**来自 OpenCode：
+
+[docs/README.opencode.md](../../docs/README.opencode.md)：
 
 ```text
-项目 skill > 个人 skill > Superpowers 核心 skill
+Create project-specific skills in `.opencode/skills/` within your project.
+Skill Priority: Project skills > Personal skills > Superpowers skills
 ```
 
-并明确给出路径：
+仓库里还有一份直接验证优先级的测试：
 
-- Claude Code / Cursor：`.claude/skills/...`
-- OpenCode：`.opencode/skills/...`
+[tests/opencode/test-priority.sh](../../tests/opencode/test-priority.sh)
 
-这意味着：
+```text
+Verifies that skills are resolved with correct priority: project > personal > superpowers
+```
 
-- 你可以用项目级同名 skill 覆盖 Superpowers 的默认 skill
+这意味着，至少对 OpenCode，可以确认：
+
+- 你可以在 `.opencode/skills/` 放项目级 skill
+- 它的优先级高于个人 skill 和 Superpowers skill
 - 这种控制是“当前项目有效”，不是影响所有项目
+
+对其他平台，当前仓库里的公开主证据没有把“项目级 skill 路径和优先级”写到同样明确的程度，所以这里不把它说死。
 
 ### 控制杆 3：OpenCode 的 project-level plugin 配置
 
