@@ -66,7 +66,7 @@
 **优点**：
 - **不需要 .gitignore 管理**——worktree 完全在主 repo 之外，主 repo 不知道它的存在
 - **视觉上更干净**：主 repo 目录里没有任何 worktree 相关文件
-- **更符合人类开发者直觉**：相当于「在旁边开了一个平行工作区」
+- **对很多人类开发者更直觉**：相当于「在旁边开了一个平行工作区」
 - **IDE 友好**：每个 worktree 是独立的项目窗口，互不干扰
 
 **缺点**：
@@ -112,7 +112,7 @@
 - 如果 `CLAUDE.md` / `AGENTS.md` 指定了别的位置，skill 应该遵从那个偏好
 - 如果两者都没有，skill 应该问用户
 
-但从仓库的候选顺序来看，A 确实是被优先考虑的路径。原因和 AI agent 的工作方式有关：
+但从仓库的候选顺序来看，A 是被优先检查的路径之一。之所以经常会落到 A，和 AI agent 的工作方式有关：
 
 1. **Agent 需要确定性路径**：agent 不擅长在文件系统里搜索「我的 worktree 在哪」。`.worktrees/feature-login/` 是一个可预测的路径，agent 直接 `cd` 过去。
 2. **子 agent 需要知道上下文**：在 `subagent-driven-development` 里，主 agent 派遣多个子 agent 各自工作在不同 worktree。子 agent 需要被明确告知路径，项目内部的路径最简洁。

@@ -80,8 +80,8 @@ Add superpowers to the plugin array in your opencode.json (global or project-lev
 
 可以确认：
 
-- 默认叙事是“给 agent / 宿主工具安装”，不是“给某个 repo 安装”
-- 至少 Codex、Gemini、Cursor、Claude Code 的默认安装入口都偏用户级
+- 当前仓库给出的主要安装叙事是“给 agent / 宿主工具安装”，不是“给某个 repo 安装”
+- 至少 Codex、Gemini、Cursor、Claude Code 在当前仓库展示的安装入口都偏用户级
 - OpenCode 明确支持 project-level 配置
 
 ### 不能确认到哪
@@ -549,7 +549,7 @@ opencode.json (global or project-level)
 
 如果只按源码和当前仓库文档说，最稳妥的结论是：
 
-1. **Superpowers 默认不是“给每个项目单独装一次”，而是主要装在用户的 coding agent / 宿主工具层。**
+1. **按当前仓库的安装方式看，Superpowers 不是“给每个项目单独装一次”，而是主要装在用户的 coding agent / 宿主工具层。**
 2. **不同平台的“全局影响”深度不同，关键差别在有没有 bootstrap / hook / context 装配。**
 3. **今天就能做的“受控影响”手段，最可靠的是项目级规则文件覆盖，其次是项目级 skill 覆盖，OpenCode 还额外支持 project-level plugin 配置。**
 4. **如果你要的是更彻底的“只在某些项目启用、在另一些项目彻底轻量化”，Cursor / Claude Code / Gemini 这类平台在当前仓库里没有现成统一开关，通常需要宿主能力、禁用插件，或者 fork 改集成。**
