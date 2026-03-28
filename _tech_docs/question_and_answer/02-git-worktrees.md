@@ -80,7 +80,7 @@ Called by:
 
 Agent 会按以下优先级决定把 worktree 放哪里：
 
-### 选项 A（默认，项目内部）
+### 选项 A（项目内部候选）
 
 ```
 /Users/you/myproject/            ← 你的项目，main 分支
@@ -89,9 +89,9 @@ Agent 会按以下优先级决定把 worktree 放哪里：
     feature-payment/             ← worktree，feature/payment 分支
 ```
 
-`.worktrees/` 是一个**隐藏子目录**，在项目文件夹**内部**。它会被自动加入 `.gitignore`，不会被 git 追踪。
+`.worktrees/` 是一个**隐藏子目录**，在项目文件夹**内部**。如果 agent 选择项目内目录，它会先确认这个目录被 `.gitignore` 忽略，避免被 git 追踪。
 
-### 选项 B（项目外部，全局统一位置）
+### 选项 B（项目外部候选，全局统一位置）
 
 ```
 /Users/you/myproject/            ← 你的项目（不动）
@@ -109,10 +109,16 @@ Agent 会按以下优先级决定把 worktree 放哪里：
 源码里写的优先级：
 
 ```
-1. 检查项目里是否已有 .worktrees/ 或 worktrees/ 目录 → 有就用
-2. 检查 CLAUDE.md / AGENTS.md 里是否指定了偏好 → 有就用
-3. 以上都没有 → 问你想要哪种
+1. 检查项目里是否已有 `.worktrees/` 或 `worktrees/` 目录 → 有就用
+2. 检查 `CLAUDE.md` / `AGENTS.md` 里是否指定了偏好 → 有就用
+3. 以上都没有 → 问你要项目内目录，还是 `~/.config/superpowers/worktrees/<project-name>/`
 ```
+
+所以要特别注意：**源码并不是“永远默认用 `.worktrees/`”**。更准确的说法是：
+
+- 如果项目里已经有 `.worktrees/`，它优先
+- 如果项目规则文件里指定了位置，遵从规则文件
+- 如果两者都没有，agent 应该问用户
 
 ---
 
@@ -151,8 +157,8 @@ Agent 会按以下优先级决定把 worktree 放哪里：
 ```
 Git worktree = 同一个仓库，多个目录，每个目录一个分支，可以同时工作
 
-位置 = 项目内的 .worktrees/ 子目录（默认）
-      或 ~/.config/superpowers/worktrees/ 下（全局）
+位置 = 项目内的 `.worktrees/` / `worktrees/`（如果已有或你指定）
+      或 `~/.config/superpowers/worktrees/`（如果你指定全局位置）
 
 时机 = brainstorming 批准设计后，开始实施之前，自动创建
 ```

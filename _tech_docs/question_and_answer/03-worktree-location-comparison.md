@@ -1,14 +1,19 @@
 # Q：Worktree 放项目内部（.worktrees/）好，还是放同级目录好？
 
-你以前用的「和原始 repo 平级」的做法，其实是业界更主流的人类开发者习惯。  
-Superpowers 默认的「放项目内部 .worktrees/」更适合 AI agent 工作方式。  
-两种做法**都是合法的**，本文对比清楚它们的权衡。
+这篇和 `01-installation-scope.md` 不同，**不是纯源码审校稿**，而是“源码 + 常见实践”结合的 tradeoff 分析。
+
+先说边界：
+
+- 源码能明确证明的是：`using-git-worktrees` 会优先检查项目里的 `.worktrees/` / `worktrees/`，也允许使用 `~/.config/superpowers/worktrees/<project-name>/`，在没有既有目录和没有项目偏好时要问用户
+- 源码**不能**证明“所有团队都应该默认选项目内目录”或“同级目录一定更主流”
+
+所以本文讨论的是：**在这些合法布局里，哪种更适合什么人。**
 
 ---
 
 ## 三种主流布局
 
-### 布局 A：项目内部子目录（Superpowers 默认）
+### 布局 A：项目内部子目录（Superpowers 优先检查的候选之一）
 
 ```
 ~/projects/my-app/
@@ -91,7 +96,7 @@ Superpowers 默认的「放项目内部 .worktrees/」更适合 AI agent 工作�
 
 | 情况 | 推荐布局 |
 |------|---------|
-| 主要用 AI agent（Superpowers）开发 | **A（项目内部）**：agent 自动管理 .gitignore，路径规则清晰 |
+| 主要用 AI agent（Superpowers）开发 | **A（项目内部）**：agent 更容易拿到确定性路径，且会处理 `.gitignore` |
 | 人类开发者为主，偶尔开多个 feature | **B（同级目录）**：更直觉，不需要 .gitignore 管理 |
 | worktree 寿命长（几周以上） | **B（同级目录）**：长期项目，独立目录更清晰 |
 | worktree 寿命短（一两天一个 feature） | **A（项目内部）**：快速创建销毁，统一管理 |
@@ -99,9 +104,15 @@ Superpowers 默认的「放项目内部 .worktrees/」更适合 AI agent 工作�
 
 ---
 
-## Superpowers 为什么选布局 A？
+## Superpowers 为什么更容易落到布局 A？
 
-Superpowers 的 `using-git-worktrees` skill 默认选项 A，原因和 AI agent 的工作方式有关：
+更准确地说，不是“无条件默认选 A”，而是：
+
+- 如果项目里已经有 `.worktrees/`，skill 会优先用它
+- 如果 `CLAUDE.md` / `AGENTS.md` 指定了别的位置，skill 应该遵从那个偏好
+- 如果两者都没有，skill 应该问用户
+
+但从仓库的候选顺序来看，A 确实是被优先考虑的路径。原因和 AI agent 的工作方式有关：
 
 1. **Agent 需要确定性路径**：agent 不擅长在文件系统里搜索「我的 worktree 在哪」。`.worktrees/feature-login/` 是一个可预测的路径，agent 直接 `cd` 过去。
 2. **子 agent 需要知道上下文**：在 `subagent-driven-development` 里，主 agent 派遣多个子 agent 各自工作在不同 worktree。子 agent 需要被明确告知路径，项目内部的路径最简洁。
@@ -124,7 +135,7 @@ Superpowers 的 `using-git-worktrees` skill 默认选项 A，原因和 AI agent 
 示例：feature/login → ../my-app-feature-login/
 ```
 
-Superpowers 的 skill 会遵循这个配置，创建同级目录而不是项目内子目录。
+如果你的项目规则文件明确这么写，skill 应该遵循这个偏好，创建同级目录而不是项目内目录。
 
 或者用 skill 里的「全局位置」选项：
 
@@ -136,7 +147,7 @@ Superpowers 的 skill 会遵循这个配置，创建同级目录而不是项目�
 
 ---
 
-## 最佳实践小结（来自网络调研）
+## 最佳实践小结（来自常见实践调研）
 
 无论选哪种布局，以下习惯都适用：
 
