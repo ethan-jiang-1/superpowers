@@ -4,6 +4,20 @@
 
 ---
 
+## Knowledge Map
+
+为了避免这组文档互相重复、互相打架，目录级别的分工统一放在这里说：
+
+- `01-installation-scope.md`：安装范围、全局影响、平台差异、控制杆证据的**事实主稿**
+- `02-git-worktrees.md`：worktree 机制、创建时机、提交语义、路径选择规则的**事实主稿**
+- `03-worktree-location-comparison.md`：建立在 `02` 之上的**布局 tradeoff 分析**，不是机制事实主稿
+- `04-review-checklist-for-advanced-users.md`：高阶用户的**审查提纲**，不是事实定义页
+- `05-global-impact-control-options.md`：建立在 `01` 之上的**行动决策页**，不是安装证据主稿
+
+如果两篇文档看起来有重叠，优先以这里定义的“事实主稿”为准；不要把这套分工再复制进各个单篇文档里。
+
+---
+
 ## 建议阅读顺序
 
 1. 先看 [04-review-checklist-for-advanced-users.md](./04-review-checklist-for-advanced-users.md)，了解高阶用户最容易漏掉哪些审查主题
