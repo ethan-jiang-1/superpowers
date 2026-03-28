@@ -60,15 +60,16 @@
 
 ## 三、装完以后，对任意项目到底影响有多大？
 
-这个问题必须分 **plugin / hooks / skills** 三部分看。
+这个问题必须分 **plugin / hooks / skills** 三部分看，而且要区分：
 
-### 1. Plugin 的影响有多大？
+- **源码明确支持的事实**
+- **只能谨慎推断、不能说死的地方**
 
-**很大，但主要是“让能力变得可用”，不是直接改项目。**
+### 1. Plugin / extension 这一层，源码能确认什么？
 
 #### Cursor
 
-`plugin.json` 里直接声明了 4 类资源：
+`plugin.json` 明确声明了：
 
 ```json
 {
@@ -79,50 +80,66 @@
 }
 ```
 
-这意味着一旦你在 Cursor 里安装插件：
+**源码可确认**：
 
-- 所有核心 skills 都被 Cursor 看见
-- agents 定义可用
-- commands 可用
-- hooks 会在每次新会话时执行
-
-**影响强度：很强。**  
-因为它不是只“把一堆 markdown 放那儿”，而是把 skills、commands、agents、hooks 整套都接进 Cursor 的插件协议里。
+- Cursor 插件会暴露 `skills/`
+- Cursor 插件会暴露 `agents/`
+- Cursor 插件会暴露 `commands/`
+- Cursor 插件会加载 `hooks/hooks-cursor.json`
 
 #### Claude Code
 
-Claude Code 也是插件级安装，虽然 `plugin.json` 看起来更短，但 hooks 另有单独配置文件 `hooks/hooks.json`。
+README 明确给的是插件安装命令，`hooks/hooks.json` 也存在。
 
-**影响强度：很强。**  
-它和 Cursor 一样，会把会话级上下文注入进来，不只是“技能可发现”。
+**源码可确认**：
+
+- Claude Code 是按插件方式安装
+- 插件带有 hooks 配置
+- 会使用 `hooks/session-start`
+
+**不能在这份源码里直接确认的**：
+
+- Claude Code 插件内部到底如何发现 `skills/`、`agents/`、`commands/` 的全部细节  
+  这部分仓库没有像 Cursor 那样用 `plugin.json` 显式列出来，所以这里只能说“插件机制会用到它们”，不能把细节说得和 Cursor 一样确定。
 
 #### Codex
 
-Codex 没有这种插件协议。它的安装就是：
+Codex 的安装步骤是：
 
 ```bash
 git clone https://github.com/obra/superpowers.git ~/.codex/superpowers
 ln -s ~/.codex/superpowers/skills ~/.agents/skills/superpowers
 ```
 
-所以对 Codex 来说，**plugin 级影响几乎没有**，因为根本不是 plugin 机制，而是**skills discovery**。
+`docs/README.codex.md` 还明确写了：
 
-**影响强度：中等。**  
-它让 skills 对所有项目都可见，但不会像 Cursor / Claude Code 那样，在每个新会话里强制注入整段纪律。
+```text
+Codex has native skill discovery — it scans ~/.agents/skills/ at startup,
+parses SKILL.md frontmatter, and loads skills on demand.
+```
+
+**源码可确认**：
+
+- Codex 不是靠 plugin hooks 接入
+- Codex 主要是靠 `~/.agents/skills/` 的 skills discovery
+- skills 是全局可见、按需加载
 
 #### OpenCode
 
-OpenCode 的插件做两件事：
+`docs/README.opencode.md` 里明确写了：
 
-1. 通过 `config` hook 注册 skills 目录
-2. 通过 `experimental.chat.system.transform` 注入 bootstrap context
+1. `experimental.chat.system.transform` 注入 bootstrap context
+2. `config` hook 注册 skills 目录
 
-**影响强度：很强。**  
-因为它既注册技能，又在会话层改系统上下文。
+**源码可确认**：
+
+- OpenCode 通过 plugin 声明接入
+- 这个 plugin 不只是暴露 skills，还会注入 bootstrap context
+- `opencode.json` 可以是 global 或 project-level
 
 #### Gemini CLI
 
-Gemini 用扩展系统 + `GEMINI.md`。
+`gemini-extension.json` 写的是：
 
 ```json
 {
@@ -137,20 +154,16 @@ Gemini 用扩展系统 + `GEMINI.md`。
 @./skills/using-superpowers/references/gemini-tools.md
 ```
 
-这等于每次会话默认带上 `using-superpowers`。
+**源码可确认**：
 
-**影响强度：强。**  
-虽然不是 bash hook，但效果上很接近“开局先注入纪律”。
+- Gemini 扩展会使用 `GEMINI.md`
+- `GEMINI.md` 会把 `using-superpowers` 和工具映射装配进上下文
 
 ---
 
-### 2. Hooks 的影响有多大？
+### 2. Hooks / bootstrap 这一层，源码能确认什么？
 
-**Hooks 才是“为什么装完以后，任何项目一打开都感觉 agent 变了”的关键。**
-
-很多人会误以为 Superpowers 的核心是 skills。其实对 Claude Code / Cursor / OpenCode 来说，**真正让它“渗入”宿主行为的，是 hooks / bootstrap 注入。**
-
-#### Cursor 的 hook
+#### Cursor
 
 `hooks-cursor.json`：
 
@@ -164,18 +177,18 @@ Gemini 用扩展系统 + `GEMINI.md`。
 }
 ```
 
-意味着：**每个新会话**都跑 `hooks/session-start`。
-
-而 `session-start` 做的事非常重：
+`session-start` 脚本会：
 
 1. 读取 `skills/using-superpowers/SKILL.md` 全文
 2. 包进 `<EXTREMELY_IMPORTANT> ... </EXTREMELY_IMPORTANT>`
-3. 输出成 `additional_context`
-4. 注入会话
+3. 输出为 `additional_context`
 
-这不是“提示一下而已”，而是把一整份“先查 skill、即使 1% 可能性也要用 skill”的纪律塞进了系统上下文。
+**源码可确认**：
 
-#### Claude Code 的 hook
+- Cursor 会在 `sessionStart` 时执行 `session-start`
+- 注入内容不是摘要，而是 `using-superpowers` 的全文
+
+#### Claude Code
 
 `hooks/hooks.json`：
 
@@ -198,44 +211,49 @@ Gemini 用扩展系统 + `GEMINI.md`。
 }
 ```
 
-比 Cursor 更强一点，因为它不止在 startup 触发，还会在：
+**源码可确认**：
 
-- `clear`
-- `compact`
+- Claude Code 会在 `startup|clear|compact` 这些时机执行 `session-start`
+- 注入字段是 `hookSpecificOutput.additionalContext`
+- 也会读取 `using-superpowers` 全文
 
-重新注入。
+#### OpenCode
 
-也就是说，**即使上下文被清空 / 压缩，Superpowers 的纪律也会再次灌进去。**
+OpenCode 文档明确说：
 
-#### OpenCode 的 hook
+```text
+The plugin does two things:
+1. Injects bootstrap context via the experimental.chat.system.transform hook
+2. Registers the skills directory via the config hook
+```
 
-OpenCode 文档直接写了：
+**源码可确认**：
 
-1. `experimental.chat.system.transform` 注入 bootstrap context
-2. `config` hook 注册 skills 目录
+- OpenCode 有 bootstrap context 注入
+- 还会注册 skills 目录
 
-这说明它也是**显著改变每个会话的起始状态**。
+#### Codex
 
-#### Codex 的 hook
+**源码可确认：没有仓库内的 session-start / bootstrap hook 机制。**
 
-**没有。**
+Codex 的文档写的是 native skill discovery，不是 hook 注入。
 
-这就是 Codex 和其他平台最本质的区别：
+#### Gemini CLI
 
-- Cursor / Claude Code / OpenCode / Gemini：会话一开始就“被 Superpowers 化”
-- Codex：只是“知道有这堆 skills 可用”，但不会在每个项目的每个新会话里都强制灌入整份纪律
+Gemini 这里没有 bash hook，但 `GEMINI.md` 是上下文装配文件。
 
-所以你如果问：
+**源码可确认**：
 
-> 哪个平台的“全局影响”最强？
+- `using-superpowers` 会通过 `GEMINI.md` 被带入上下文
 
-答案其实是：
+**不能直接从当前源码确认的**：
 
-> **有 hook / bootstrap 注入的平台最强。**
+- 这个装配是“每个会话都一定发生一次”，还是“按 Gemini 扩展自身规则加载”  
+  从仓库看，设计意图很明显是会话上下文装配；但具体频率属于 Gemini 扩展宿主行为，不应在这里说死。
 
 ---
 
-### 3. Skills 的影响有多大？
+### 3. Skills 这一层，源码能确认什么？
 
 **Skills 的影响是“全局可用，但按需激活”。**
 
@@ -260,50 +278,26 @@ YOU ABSOLUTELY MUST invoke the skill.
 1. **先被发现**：宿主看到 `name` 和 `description`
 2. **再被激活**：当前任务命中时，才读 skill 正文
 
-所以对任意项目来说：
+所以对任意项目来说，源码能支持的说法是：
 
-- **能力层**：所有项目都带着这些 skills
-- **行为层**：不一定所有 skill 都会激活
+- **能力层**：安装完成后，相关平台能发现这些 skills
+- **行为层**：不是所有 skill 都会无条件触发，而是要看任务是否匹配 `description`
 
-这也是为什么你有时会感觉：
-
-> “它已经全局安装了，可不同项目里表现好像又不完全一样。”
-
-因为项目类型、任务描述、平台机制不同，导致 skill 激活深度不一样。
+这也是为什么同样装了 Superpowers，不同项目、不同时刻，agent 的表现深度会不一样。
 
 ---
 
 ## 四、不同平台，“全局影响力”到底差多大？
 
-这是最值得记住的一张表。
+下面这张表只写**源码能直接支持**的事实，不再给“很强 / 中等”这类主观评级：
 
-| 平台 | 安装是否用户级 | 会话是否被自动注入 | skills 是否全局可用 | 对任意项目的默认影响强度 |
-|------|---------------|------------------|-------------------|----------------------|
-| **Cursor** | 是 | 是，`sessionStart` | 是 | **很强** |
-| **Claude Code** | 是 | 是，`SessionStart` + `clear/compact` 重新注入 | 是 | **很强** |
-| **OpenCode** | 通常是 | 是，`system.transform` | 是 | **很强** |
-| **Gemini CLI** | 是 | 是，`GEMINI.md` 静态装配 | 是 | **强** |
-| **Codex** | 是 | 否 | 是 | **中等** |
-
-### 怎么理解“很强 / 中等”？
-
-#### 很强
-
-意思不是“它会乱改你的项目”，而是：
-
-- 你一开新会话，它就已经在系统层面改写了 agent 的起始行为
-- 即使你没主动提 skill，它也更容易先走 Superpowers 流程
-- 所有项目都会明显感觉到“这个 agent 变了”
-
-#### 中等
-
-意思是：
-
-- 能力已经装上了，skills 也都在
-- 但 agent 没有被强行 bootstrap
-- 触发更依赖任务描述、项目里的 `AGENTS.md`、以及你有没有明确提到 workflow
-
-这就是 Codex 常让人觉得“也安装了，但味儿没那么浓”的原因。
+| 平台 | 安装是否主要在用户/工具层 | 仓库里是否有 bootstrap / hook 证据 | skills 是否被全局发现/可用 |
+|------|--------------------------|-----------------------------------|---------------------------|
+| **Cursor** | 是 | 是，`sessionStart -> session-start` | 是 |
+| **Claude Code** | 是 | 是，`SessionStart -> session-start` | 是（通过插件机制） |
+| **OpenCode** | 可以是全局，也可以项目级 | 是，`system.transform` + `config` hook | 是 |
+| **Gemini CLI** | 是（扩展层） | 有上下文装配证据：`GEMINI.md` | 是 |
+| **Codex** | 是 | 否，主要是 native skill discovery | 是 |
 
 ---
 
@@ -313,8 +307,11 @@ YOU ABSOLUTELY MUST invoke the skill.
 
 ### 影响 1：项目一打开，agent 会不会默认更守纪律？
 
-- **Cursor / Claude Code / OpenCode / Gemini**：会，明显会
-- **Codex**：不一定，需要任务触发或 `AGENTS.md` 补一层
+**源码支持的最稳妥说法是：**
+
+- **Cursor / Claude Code / OpenCode**：有明确的 bootstrap / hook 注入证据，所以它们会在会话起点就加入 Superpowers 上下文
+- **Gemini CLI**：有明确的上下文装配文件 `GEMINI.md`
+- **Codex**：没有仓库内 hook 注入证据，主要靠 skill discovery 和任务命中
 
 ### 影响 2：会不会自动改项目文件？
 
@@ -332,16 +329,13 @@ YOU ABSOLUTELY MUST invoke the skill.
 
 ### 影响 3：会不会自动影响所有项目的“开发方式”？
 
-**会。**
+**源码支持的说法是：会影响 agent 的可用工作流和默认上下文，但影响深度因平台而异。**
 
-只要这个项目里启动的是你已安装 Superpowers 的 agent，会倾向于：
+可以确定的是：
 
-- 先 brainstorming
-- 先 plan
-- 先测试后写代码
-- 走 review
-
-也就是说，它**不一定自动改文件，但会显著改变 agent 处理任务的方法论。**
+- 如果平台会注入 `using-superpowers`，agent 会在会话开头就看到“先查 skill、再行动”的纪律
+- 如果平台只是 skills discovery（如 Codex），那就更依赖任务是否命中 `description`
+- 无论哪个平台，具体的工作流步骤仍然不是“每条消息都无条件强制执行到最深”，而是由 skill 匹配和用户指令共同决定
 
 ### 影响 4：会不会被项目覆盖？
 
@@ -401,53 +395,11 @@ YOU ABSOLUTELY MUST invoke the skill.
 
 ## 八、用户能不能选择“完全影响”还是“受控影响”？
 
-**可以，但目前不是一个官方的单一开关，而是通过不同层级的配置来实现。**
+**源码能支持的说法是：可以做“受控影响”，但仓库里没有一个统一的“强/弱模式开关”。**
 
-你可以把它理解成两种使用策略：
+更准确地说，当前可见的控制杆有这些：
 
-### 模式 A：完全影响
-
-目标是：
-
-> 只要我打开 agent，几乎所有项目、所有新会话都默认进入 Superpowers 的工作方式。
-
-这种模式的典型特征：
-
-- 安装在**用户级 / 工具级**
-- 保留 **plugin + hooks/bootstrap**
-- 不主动在项目里写很多“放宽限制”的 `CLAUDE.md` / `AGENTS.md`
-- 让 `using-superpowers` 保持默认强度
-
-适合：
-
-- 你已经决定长期用 Superpowers 作为默认开发方式
-- 你希望 agent 一上来就更“守纪律”
-- 你不想每个项目单独提醒它走 brainstorming / TDD / review
-
-**最接近“完全影响”的平台**：
-
-| 平台 | 原因 |
-|------|------|
-| Claude Code | `SessionStart` 在 `startup|clear|compact` 都会注入 |
-| Cursor | 每个新会话执行 `session-start`，自动注入 `using-superpowers` 全文 |
-| OpenCode | `system.transform` 让每次会话都带 bootstrap |
-| Gemini CLI | `GEMINI.md` 把 `using-superpowers` 静态装配进上下文 |
-
-这些平台都更接近：
-
-> “只要我开新会话，就先按 Superpowers 的脑回路来。”
-
----
-
-### 模式 B：受控影响
-
-目标是：
-
-> Superpowers 仍然装着，但我希望它是“可用能力”，不是“默认全面接管”。
-
-这也是完全可行的，但方式要分平台。
-
-#### 方式 1：用项目级 `CLAUDE.md` / `AGENTS.md` 限制默认行为
+### 控制杆 1：用项目级 `CLAUDE.md` / `AGENTS.md` 限制默认行为
 
 这是最推荐、最稳妥的方式。
 
@@ -470,25 +422,9 @@ YOU ABSOLUTELY MUST invoke the skill.
 - 文档修改、注释修改、重命名等轻量任务可直接执行
 ```
 
-这等于把“默认全面接管”改成“在这个项目里受控介入”。
+这说明：**项目可以明确覆盖 Superpowers 的默认行为。**
 
-#### 方式 2：选“弱注入”的平台
-
-如果你本来就不想让 Superpowers 太强势，**Codex** 其实天然更接近受控模式。
-
-原因：
-
-- Codex 安装主要是 skills discovery
-- 没有 `session-start` 这类强 bootstrap
-- 技能是“全局可用”，但不是“每次会话强制灌输”
-
-所以 Codex 更像：
-
-> “我把这套能力装上了，但它只有在命中任务时才出来。”
-
-这天然比 Cursor / Claude Code 更温和。
-
-#### 方式 3：把安装范围缩到项目级（仅部分平台可行）
+### 控制杆 2：把安装范围缩到项目级（仅部分平台有明确证据）
 
 这个是你最想问的控制方式之一：  
 能不能不是“全局影响所有项目”，而是“只影响某些项目”？
@@ -497,11 +433,9 @@ YOU ABSOLUTELY MUST invoke the skill.
 
 - **OpenCode：可以。** 文档明确写了 `opencode.json` 可以是 **global or project-level**
 - **项目级 skills：可以。** 例如 `.claude/skills/`、`.opencode/skills/`
-- **Cursor / Claude Code 市场插件：默认是用户级插件，不是天然项目级**
+- **Cursor / Claude Code**：从当前仓库看，默认文档给的是用户级插件安装路径，没有明确的项目级插件模式说明
 
-所以如果你真的很在意“只让某些 repo 吃到 Superpowers”，OpenCode 这类支持项目级插件声明的平台更适合做精细控制。
-
-#### 方式 4：改 bootstrap 强度（高级）
+### 控制杆 3：改 bootstrap 强度（高级 / fork）
 
 如果你要更深的控制，可以 fork / 自定义：
 
@@ -523,76 +457,18 @@ Superpowers skills are available. Use them when tasks clearly match.
 Project instructions take precedence.
 ```
 
-这就把“强纪律注入”改成“弱能力提醒”。
-
-但这已经不是普通使用，而是定制发行版 / fork 策略了。
+这属于定制版本，不是仓库现成提供的标准模式。
 
 ---
 
-## 九、如果真的要设计成“用户可选强度”，最合理的层级是什么？
+## 九、给你的直接结论
 
-如果从产品设计角度看，我会把“影响强度”拆成 3 档：
+基于当前源码，最稳妥的结论是：
 
-### 档位 1：强接管（Full Mode）
-
-特征：
-
-- hooks / bootstrap 开启
-- `using-superpowers` 全文注入
-- 默认严格走 brainstorming / TDD / review
-
-适合：想把 Superpowers 当“默认操作系统”的用户
-
-### 档位 2：受控默认（Controlled Mode）
-
-特征：
-
-- skills 仍然全局安装
-- 允许 bootstrap，但项目级 `CLAUDE.md` 明确限制边界
-- 只对中大型任务强制执行完整工作流
-
-适合：大多数真实团队
-
-### 档位 3：仅能力模式（Skills-Only Mode）
-
-特征：
-
-- 只安装 / 暴露 skills
-- 不做会话级强注入
-- 靠任务描述或显式调用触发
-
-适合：希望 agent 主要按原生风格工作，只在需要时调用 Superpowers 的用户
-
-从当前仓库的实现来看：
-
-| 模式 | 当前最接近的实现 |
-|------|----------------|
-| Full Mode | Cursor / Claude Code / OpenCode / Gemini 默认安装 |
-| Controlled Mode | 默认安装 + 项目级 `CLAUDE.md` / `AGENTS.md` 限制 |
-| Skills-Only Mode | Codex 默认安装最接近；或 fork 后去掉 hooks/bootstrap |
-
----
-
-## 十、给你的直接建议
-
-如果你的目标不是“要不要装”，而是“装完后我想自己控制它渗透多深”，那最实用的建议是：
-
-### 如果你想强影响
-
-- 选 Cursor / Claude Code / OpenCode / Gemini
-- 保持默认 bootstrap
-- 少写限制性 `CLAUDE.md`
-
-### 如果你想受控影响
-
-- 仍然安装 Superpowers
-- 但在每个项目写一份短小、明确的 `CLAUDE.md` / `AGENTS.md`
-- 把哪些任务必须走完整 workflow、哪些任务可以放松写清楚
-
-### 如果你想尽量轻影响
-
-- 优先用 Codex 这种“skills discovery 为主”的平台
-- 或者 fork 掉 session-start/bootstrap
+1. **Superpowers 默认更像“用户级 / 工具级安装”，不是每个项目重装一遍。**
+2. **不同平台的“全局影响深度”确实不同，关键差异在有没有 bootstrap / hook 注入。**
+3. **用户可以做“受控影响”，最可靠的手段是项目级 `CLAUDE.md` / `AGENTS.md` 覆盖。**
+4. **如果你要更强的控制，只能靠平台自身支持的项目级插件能力，或者 fork / 改 hook。**
 
 ---
 
