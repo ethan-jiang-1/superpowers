@@ -1,22 +1,89 @@
 # Superpowers 技术文档（`_tech_docs`）
 
-本目录是与仓库根目录 [README.md](../README.md) 互补的学习与参考材料。安装命令仍以根 README 及各平台 `INSTALL` / `docs/README.*.md` 为唯一权威。
+本目录是与仓库根目录 [README.md](../README.md) 互补的学习与参考材料，用来解释 **怎么采纳**、**怎么理解平台接入**、以及 **怎么审查这套系统**。
 
-## 子目录
+安装命令、宿主安装步骤、平台原生能力，仍以仓库根 `README.md`、各平台 `INSTALL`、以及 `docs/README.*.md` 为权威来源。
 
-| # | 子目录 | 内容 |
-|---|--------|------|
-| 1 | [beginner/](beginner/README.md) | **初级** — 为什么要采纳、第一次成功、可控性 |
-| 2 | [intermediate/](intermediate/README.md) | **中级** — 日常交付、七步工作流、端到端示例（小功能 / 修 bug） |
-| 3 | [advanced/](advanced/README.md) | **高级** — 自定义 skill、并行与子 agent、治理与演进设计 |
-| 4 | [integration/](integration/README.md) | **挂入原理** — 仓库由哪些部分组成（不止是 skills）、各 coding agent 如何接入、安装语义对照表 |
-| Q&A | [question_and_answer/](question_and_answer/README.md) | **典型问题解答** — 深度问题的源码级解答（安装范围、worktree 原理等） |
+---
 
-前三个是**采纳深度**；第四个是**背后机制**（Cursor / Claude Code / Codex / OpenCode / Gemini 的差异）。
+## Knowledge Map
 
-**建议阅读顺序**：想先会用 → `beginner` → `intermediate`；想搞清「装上了到底是什么」→ `integration`（可与初级交叉读）；要扩展组织内流程 → `advanced`。
+`_tech_docs` 不是一条线，而是三条并行的阅读主线：
 
-## 参考：仓库内路径速查
+| 主线 | 目录 | 回答的问题 |
+|------|------|-----------|
+| **采纳主线** | [beginner/](beginner/README.md) → [intermediate/](intermediate/README.md) → [advanced/](advanced/README.md) | 我如何从第一次成功，走到日常使用，再走到扩展和治理？ |
+| **平台机制主线** | [integration/](integration/README.md) | Superpowers 在 Cursor / Claude Code / Codex / OpenCode / Gemini 里到底是怎么接进去的？ |
+| **审查问答主线** | [question_and_answer/](question_and_answer/README.md) | 如果我没时间通读仓库，怎样用大问题快速审查它的边界、影响和风险？ |
+
+这三条主线是并列关系，不是上下级关系。
+
+- `beginner / intermediate / advanced` 按**采纳深度**切分
+- `integration` 按**平台接入机制**切分
+- `question_and_answer` 按**高价值问题**切分
+
+---
+
+## 目录边界
+
+| 目录 | 应该放什么 | 不应该放什么 |
+|------|-----------|-------------|
+| [beginner/](beginner/README.md) | 第一次使用、基本概念、触发体验、可控性、安装后验证 | 深入平台内部实现、组织治理细节 |
+| [intermediate/](intermediate/README.md) | 日常交付流程、TDD、review、debug、worked examples | 宿主接入细节、fork 策略 |
+| [advanced/](advanced/README.md) | 自定义 skill、并行 agent、团队治理、fork / internalization、演进模式 | 平台安装说明、平台机制事实主稿 |
+| [integration/](integration/README.md) | 各宿主如何接入、仓库里有哪些构件、hooks / bootstrap / discovery / context 机制 | 教程式采纳路径、问题驱动的长问答 |
+| [question_and_answer/](question_and_answer/README.md) | 大问题驱动的源码级解释、审查入口、交叉主题结论 | 再造一套完整教程，或重复平台参考手册 |
+
+简单说：
+
+- **采纳怎么走** → 看 `beginner / intermediate / advanced`
+- **平台怎么挂入** → 看 `integration`
+- **大问题怎么审** → 看 `question_and_answer`
+
+---
+
+## SSOT 约束
+
+为了后续持续整理内容时不打架，这里统一定义几条放置规则：
+
+1. **安装命令和平台安装步骤**
+   以根 [README.md](../README.md)、[.codex/INSTALL.md](../.codex/INSTALL.md)、[.opencode/INSTALL.md](../.opencode/INSTALL.md)、以及 `docs/README.*.md` 为准。
+
+2. **平台接入与宿主行为解释**
+   优先收在 [integration/](integration/README.md)。  
+   `question_and_answer/` 可以引用这些事实，但不应平行维护另一套平台说明书。
+
+3. **高阶审查问题**
+   优先收在 [question_and_answer/](question_and_answer/README.md)。  
+   `integration/` 负责机制，`question_and_answer/` 负责把机制组织成“值得问的大问题”。
+
+4. **采纳和使用路径**
+   优先收在 `beginner / intermediate / advanced`。  
+   如果一篇文档主要在回答“用户该怎么学、怎么用、怎么 rollout”，就不要放进 `integration/`。
+
+这几条规则只放在这里，不复制到各个单篇正文里。
+
+---
+
+## 建议阅读路径
+
+| 你现在的目标 | 建议入口 |
+|-------------|---------|
+| 第一次接触，想先会用 | [beginner/README.md](beginner/README.md) |
+| 已经会用，想稳定交付 | [intermediate/README.md](intermediate/README.md) |
+| 想扩展 skill、治理团队、考虑 fork | [advanced/README.md](advanced/README.md) |
+| 想搞清“安装”到底意味着什么 | [integration/README.md](integration/README.md) |
+| 想快速审查 blast radius / worktree / 控制边界 | [question_and_answer/README.md](question_and_answer/README.md) |
+
+推荐的典型顺序：
+
+- 普通采纳：`beginner` → `intermediate` → `advanced`
+- 平台评估：`integration` → `question_and_answer`
+- 高阶审查：`question_and_answer` → `integration` → `advanced`
+
+---
+
+## 仓库路径速查
 
 | 主题 | 路径 |
 |------|------|
@@ -29,61 +96,41 @@
 | Claude hooks | [hooks/hooks.json](../hooks/hooks.json) |
 | Session 注入脚本 | [hooks/session-start](../hooks/session-start) |
 | Windows 钩子 | [docs/windows/polyglot-hooks.md](../docs/windows/polyglot-hooks.md) |
-| 工作流演进（spec/plan 审查等） | [docs/superpowers/specs/2026-01-22-document-review-system-design.md](../docs/superpowers/specs/2026-01-22-document-review-system-design.md) |
 
-## Diátaxis 与分级（简要）
+---
 
-[Diátaxis](https://diataxis.fr/)：教程 / 操作指南 / 参考 / 解释。
-
-| 级别 | 主体裁 | 本目录入口 |
-|------|--------|------------|
-| 初级 | Tutorial + Explanation | [beginner/README.md](beginner/README.md) + 根 README **Verify** |
-| 中级 | How-to + Reference | [intermediate/README.md](intermediate/README.md) + 根 README **The Basic Workflow** |
-| 高级 | Explanation + How-to | [advanced/README.md](advanced/README.md) + [integration/README.md](integration/README.md) |
-
-## 受众与载体
-
-| 载体 | 建议用法 |
-|------|----------|
-| **本目录** | 默认：版本化、与代码同仓、可 PR 迭代 |
-| **演讲** | [integration/](integration/README.md) 对照表 + [beginner/](beginner/README.md) + 下文 Mermaid |
-| **内部培训** | [intermediate/](intermediate/README.md) 示例 + [integration/](integration/README.md) 平台差异 |
-
-## 采纳叙事（演讲或目录骨架）
+## 采纳主线骨架
 
 ```mermaid
 flowchart LR
-  subgraph beginner [Beginner]
-    Install[Install_and_verify]
-    FirstWin[First_triggered_flow]
-    Trust[User_overrides_skills]
+  subgraph adoption [Adoption Track]
+    B[beginner]
+    I[intermediate]
+    A[advanced]
   end
-  subgraph intermediate [Intermediate]
-    E2E[Full_workflow_7_steps]
-    ExecMode[executing_vs_subagent]
-    Debug[systematic_debug_path]
+
+  subgraph platform [Platform Architecture]
+    P[integration]
   end
-  subgraph advanced [Advanced]
-    Custom[writing_skills]
-    Parallel[dispatching_parallel]
-    Platform[hooks_and_platform_adapters]
+
+  subgraph audit [Audit Track]
+    Q[question_and_answer]
   end
-  Install --> FirstWin
-  FirstWin --> Trust
-  Trust --> E2E
-  E2E --> ExecMode
-  ExecMode --> Debug
-  Debug --> Custom
-  Custom --> Parallel
-  Parallel --> Platform
+
+  B --> I --> A
+  B -. 交叉理解 .-> P
+  I -. 遇到平台差异时回看 .-> P
+  Q -. 审查问题回指 .-> P
+  Q -. 治理与控制问题回指 .-> A
 ```
+
+---
 
 ## 小结
 
-| 你想搞清楚… | 打开 |
-|-------------|------|
-| 初级采纳 | [beginner/README.md](beginner/README.md) |
-| 中级采纳与工坊示例 | [intermediate/README.md](intermediate/README.md) |
-| 高级扩展与治理 | [advanced/README.md](advanced/README.md) |
-| 各 agent 如何挂入、是否只有 skills | [integration/README.md](integration/README.md) |
-| 深度问题（安装范围？worktree 是什么？） | [question_and_answer/README.md](question_and_answer/README.md) |
+| 你想整理的是… | 优先去哪里 |
+|---------------|-----------|
+| 学习路径是否顺 | `beginner / intermediate / advanced` |
+| 平台解释是否重复 | `integration` |
+| 大问题是否压住高价值审查点 | `question_and_answer` |
+| 全局切分是否还稳 | 当前这个 `README.md` |
